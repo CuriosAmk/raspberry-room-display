@@ -1,0 +1,15 @@
+multi-clothes.jpg and style-reference.jpg: deterministic original test fixtures
+created by tests/make_fixtures.py for this project. No production wardrobe data.
+
+real-flat-lay-floor.jpg
+  Photograph: HAMZA YILDIZ, “Flat Lay of Diverse Fashion Outfits on Floor”.
+  Source: https://www.pexels.com/photo/flat-lay-of-diverse-fashion-outfits-on-floor-30510072/
+  Pexels licence: https://www.pexels.com/license/
+  Downloaded at 1200 px width for application testing. Used to test warnings on
+  touching garments, not to assert perfect detection.
+
+real-overlap.jpg
+  Photograph: Kristin Hardwick / NegativeSpace, “Fashion Flat lay”.
+  Source: https://negativespace.co/fashion-flat-lay/
+  CC0: https://creativecommons.org/publicdomain/zero/1.0/
+  Used to test explicit warnings and correction flow on crowded/overlapping items.

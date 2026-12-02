@@ -1,0 +1,387 @@
+# Wardrobe Clock
+
+A local-first Raspberry Pi landscape clock, private wardrobe, offline clothing import workflow, and multi-factor outfit recommender.
+
+**Runtime on the Pi:** Python 3, Flask, SQLite, Argon2id, Pillow, one local HTTP application, vanilla JavaScript/CSS. No Node runtime, Docker, cloud account, message queue, ORM, AI API, or background model runs on the Pi.
+
+**Image work on the main PC:** the browser decodes and processes the original photograph locally. Only explicitly confirmed transparent PNGs and editable metadata are sent to the Pi.
+
+## Important scope, honestly
+
+This is a working application, not a mockup. Its clock, database, authentication, LAN switch, imports, editing, references, recommendations, flat-lay boards, settings, and restart persistence are implemented and exercised by automated browser/API tests.
+
+The clothing importer is **deterministic computer vision with geometry-assisted category suggestions**, not a general semantic fashion AI. It is designed for the requested photography setup: spaced garments lying flat, fully in frame, with even light and a reasonably contrasting, unpatterned floor. Category, fit, pattern, and style suggestions are editable. Material is set to `unknown` unless the user supplies it, because fabric composition cannot be measured reliably from ordinary pixels.
+
+Touching/overlapping garments, very busy floors, hard shadows, and extremely low foreground/background contrast can fail. Large or uncertain regions produce warnings and must be acknowledged before upload. Use **Reselect**, **Add a missed item**, attribute correction, or **Discard**. A real crowded-photo test is included to demonstrate these limits; the project does not claim perfect automatic segmentation on arbitrary photographs.
+
+## Feature summary
+
+- Responsive landscape clock with a bundled **genuine CC0 panoramic mountain photograph**, local date/time, touch-revealed controls, and a black clothing icon on white.
+- Small-screen layout tested at **800×480**, as well as desktop layouts. No fixed output resolution is assumed.
+- Configurable overnight dimming or display-off schedule, using the Pi’s local system time. The application and server never shut down for night mode.
+- Loopback-only touchscreen server on `127.0.0.1:5000`.
+- Separate LAN wardrobe listener on port `8080`, started and stopped by the Pi’s **PC Access** switch. OFF closes the actual socket and is the default after every restart.
+- First-run website password, Argon2id hashes, signed expiring sessions, CSRF tokens, login throttling, security headers, private-IP restrictions, and no default credentials.
+- Local multi-item floor modelling, connected-component separation, transparent PNG extraction, dominant palette/texture analysis, category suggestions, warning review, and manual region correction.
+- SQLite wardrobe with search, category filters, editing, deletion, transparent-image display, and persistent image files.
+- Nine-factor outfit ranking, optional temperature, occasion selection, style references, feedback, explanations, and real-item flat-lay layouts.
+- No generated clothing, models of people, external tunnels, or required weather service.
+
+## Folder structure
+
+```text
+wardrobe-clock/
+├── run.py                         # loopback application entry point
+├── requirements.txt               # small production dependency set
+├── requirements-dev.txt           # tests only; not needed on the Pi
+├── README.md
+├── docs/
+│   └── TEST_REPORT.md             # actual VM results and hardware test scope
+├── wardrobe/
+│   ├── __init__.py                # app factory, validated API, CRUD, uploads
+│   ├── auth.py                    # Argon2id, sessions, CSRF, rate limiting
+│   ├── db.py                      # SQLite schema and persistence
+│   ├── display.py                 # schedule + sysfs/xrandr/simulated backends
+│   ├── outfits.py                 # candidate generation, nine-factor ranking
+│   ├── remote.py                  # independently started/stopped LAN server
+│   └── static/
+│       ├── index.html             # clock, wardrobe, import, references, settings
+│       ├── css/app.css            # responsive product UI and light animations
+│       ├── js/app.js              # application workflows
+│       ├── js/processor.js        # PC-only local CV and reference analysis
+│       └── assets/                # local CC0 photograph, icon, attribution
+├── scripts/
+│   ├── install_vm.sh
+│   ├── install_pi.sh
+│   ├── enable_autostart.sh
+│   ├── enable_backlight.sh
+│   ├── start_kiosk.sh
+│   └── test.sh
+└── tests/
+    ├── fixtures/                  # synthetic fixtures + licensed real-photo trials
+    ├── test_application.py
+    ├── test_auth.py
+    ├── test_remote_listener.py
+    ├── test_display.py
+    ├── test_outfits.py
+    ├── test_browser_e2e.py
+    └── make_fixtures.py
+```
+
+`data/` is created at runtime and contains `wardrobe.sqlite3`, `secret_key`, `images/`, and `references/`. Keep it private and back it up. Production test/demo clothing is not seeded.
+
+## Run in the current VM
+
+The available test VM was inspected as **Debian 13, x86_64, Python 3.13**, with no physical display exposed. From the delivered project directory:
+
+```bash
+cd /home/user/wardrobe-clock
+./scripts/install_vm.sh
+.venv/bin/python run.py
+```
+
+Open:
+
+```text
+http://127.0.0.1:5000
+```
+
+The startup log must say that PC Access is OFF. Stop with `Ctrl+C`.
+
+To use an isolated data directory or different ports:
+
+```bash
+WARDROBE_DATA_DIR=/home/user/wardrobe-clock/data \
+WARDROBE_LOCAL_PORT=5000 \
+WARDROBE_REMOTE_PORT=8080 \
+WARDROBE_DISPLAY_BACKEND=simulated \
+.venv/bin/python run.py
+```
+
+`auto` is the normal display default. In a VM without backlight or X display it falls back to `simulated`, reported honestly in Settings.
+
+## First-run and PC browser access
+
+1. On the Pi touchscreen, open the clothing icon → **Settings → Website password**.
+2. Create a password of at least 10 characters. This is unrelated to the Linux account password.
+3. Turn **PC Access ON**. It cannot be enabled before a website password exists.
+4. The Pi displays a URL such as `http://192.168.1.50:8080`. Open exactly that URL on the main PC and log in.
+5. Manage the wardrobe, process imports, save references, or request recommendations.
+6. Turn **PC Access OFF** when finished. The remote listener closes; the touchscreen application remains available.
+
+The Pi and PC must be on the same trusted LAN. Port `5000` is intentionally not a LAN address; use the displayed port `8080` URL. There is no internet exposure, dynamic DNS, cloud relay, or automatic tunnel. A router/firewall with client isolation can still block PC-to-Pi connections; see Troubleshooting.
+
+**Transport note:** the built-in LAN server uses HTTP. Passwords and images are protected from unauthenticated network users by the login/session design, but HTTP is not encrypted against a hostile device on the same network. Use only a trusted home LAN. Do not port-forward port 8080 or expose it through a tunnel.
+
+## Raspberry Pi 3B installation
+
+Use a current Raspberry Pi OS Desktop image and copy this folder to `/home/pi/wardrobe-clock`. Then:
+
+```bash
+cd /home/pi/wardrobe-clock
+chmod +x scripts/*.sh
+./scripts/install_pi.sh
+```
+
+Test manually before enabling autostart:
+
+```bash
+.venv/bin/python run.py
+```
+
+Open `http://127.0.0.1:5000` in the Pi desktop browser. Check the clock, create the website password, and verify Settings reports the intended display backend.
+
+### Touchscreen and landscape orientation
+
+The application uses the browser viewport (`100dvh`), responsive grids, `clamp()` clock typography, and a compact bottom navigation bar below 620 px height. It does not assume 800×480, 1024×600, or 1080p.
+
+Check the actual output and connected name:
+
+```bash
+xrandr --current
+xrandr --query
+```
+
+Prefer Raspberry Pi OS **Preferences → Screen Configuration** to select landscape/normal rotation. On X11, a typical already-landscape HDMI output needs no rotation:
+
+```bash
+xrandr --output HDMI-1 --rotate normal
+```
+
+Use the connected name printed by `xrandr`; it may be `HDMI-A-1`, `DSI-1`, or something else. If a panel is physically mounted upside down, use the vendor’s normal/180-degree setting rather than guessing a left/right rotation.
+
+For an official Raspberry Pi touchscreen, `/boot/firmware/config.txt` can use the display driver’s landscape setting, commonly:
+
+```ini
+display_lcd_rotate=0
+```
+
+Reboot after changing firmware display settings. `display_lcd_rotate` also coordinates supported official touch input. For USB/HDMI touchscreens, map input to the correct output after rotation:
+
+```bash
+xinput list
+xinput map-to-output "YOUR_TOUCH_DEVICE_NAME" HDMI-1
+```
+
+Touch-controller calibration/rotation is hardware-specific. Test tapping all four corners and the bottom navigation before kiosk use.
+
+### Automatic startup after boot
+
+After manual testing:
+
+```bash
+cd /home/pi/wardrobe-clock
+./scripts/enable_autostart.sh
+```
+
+This installs and enables `wardrobe-clock.service` and a desktop autostart entry that waits for the local health endpoint before opening Chromium in kiosk mode.
+
+```bash
+systemctl status wardrobe-clock.service
+journalctl -u wardrobe-clock.service -n 100 --no-pager
+```
+
+To restart or disable it:
+
+```bash
+sudo systemctl restart wardrobe-clock.service
+sudo systemctl disable --now wardrobe-clock.service
+rm ~/.config/autostart/wardrobe-clock.desktop
+```
+
+PC Access always starts OFF after a service or Pi restart.
+
+## Night display schedule
+
+Defaults are **22:00 → dim to 12%** and **06:00 → restore 85%**. Change times, dim/off behaviour, and brightness in **Settings → Night display**. Values are stored in SQLite and survive restarts. Overnight ranges such as 22:00–06:00 and same-day ranges are supported. Equal start/end times disable the night interval.
+
+The scheduler checks local system time every 20 seconds and applies changes only when needed. Set the Pi timezone correctly:
+
+```bash
+timedatectl
+sudo timedatectl set-timezone Europe/Berlin
+```
+
+Display backends, in automatic order:
+
+1. **`sysfs`** — `/sys/class/backlight/*`, preferred for DSI/official panels. Off writes zero backlight; dim writes a percentage.
+2. **`xrandr`** — connected X11 output, using software brightness and DPMS off/on. Availability depends on the desktop/display driver.
+3. **`simulated`** — browser dim/blank indication only, used when no controllable hardware is available. No physical power claim is made.
+
+For a permission-denied backlight device:
+
+```bash
+./scripts/enable_backlight.sh
+# log out/in, restart the service, then test on the actual panel
+```
+
+Explicit configuration is available when needed:
+
+```bash
+WARDROBE_DISPLAY_BACKEND=sysfs \
+WARDROBE_BACKLIGHT_PATH=/sys/class/backlight/10-0045 \
+.venv/bin/python run.py
+```
+
+or for X11:
+
+```bash
+DISPLAY=:0 WARDROBE_DISPLAY_BACKEND=xrandr \
+WARDROBE_DISPLAY_OUTPUT=HDMI-1 .venv/bin/python run.py
+```
+
+**Display off never runs `shutdown`, `halt`, suspend, or reboot.** SQLite, authentication, the local application, and any deliberately enabled PC Access listener continue running.
+
+Physical backlight behaviour, DPMS wake-up, Wayland compatibility, and touch-after-blank behaviour must be verified on the actual panel. See `docs/TEST_REPORT.md`.
+
+## Local image-processing workflow
+
+### Where it runs
+
+Everything before confirmation runs in the **main PC browser** in `processor.js`, using Canvas, typed arrays, and local JavaScript. There are no external scripts, model downloads, remote APIs, or PC helper processes. The Pi does not run OpenCV, rembg, ONNX, Torch, or any recognition model.
+
+1. `createImageBitmap` decodes the selected JPEG/PNG/WebP locally.
+2. Border pixels build a robust floor model with colour clusters and a global constraint.
+3. Foreground masks undergo small morphology operations and connected-component detection; separate garments become separate regions.
+4. Each region is cropped and emitted as an antialiased transparent PNG.
+5. Colour clustering estimates dominant colours. Edge/colour variation estimates solid/texture/pattern cues.
+6. Row-width profiles, leg gaps, extent, aspect ratio, hood geometry, and front-opening cues suggest a category/role and fit. Confidence is visible.
+7. The user inspects every item, corrects attributes, discards mistakes, or draws a region around one missed/connected garment.
+8. Warned regions require an inspection acknowledgement. **Confirm and Upload** then sends only `{image, metadata}` entries.
+
+The source `File` and source canvas stay in browser memory. The batch API rejects original-photo/unexpected fields. On the Pi, Pillow decodes and validates the confirmed image, requires real alpha transparency, checks dimensions before pixel decoding, writes a UUID-named PNG, and commits metadata to SQLite. Cancelling makes no batch request and stores nothing.
+
+### Getting useful results
+
+- Use a plain floor that visibly contrasts with every garment.
+- Leave a hand-width between items; avoid touching sleeves, hangers, shoes, and trousers.
+- Avoid hard shadows and keep all items inside the photograph.
+- Start with sensitivity `1.0`; retry with a higher value only if contrast is low.
+- If a region contains two pieces, use **Reselect** around one, discard the combined region, and add the other separately.
+- Check category, role, material, fit, formality, and warmth. These fields materially improve recommendations.
+
+A heavily patterned bedspread/floor or touching garments is not a reliable automatic input. This is a practical offline CV solution, not a substitute for a dedicated fashion segmentation model.
+
+## Outfit recommendation logic
+
+The recommender enumerates only stored wardrobe items: a dress or top+bottom base, optional mid/outer layers, the best stored shoes when available, and a ranked optional accessory. A mid layer such as a hoodie can serve as the main top if no base top exists. Duplicate item IDs are forbidden.
+
+Each candidate receives nine normalised factor scores:
+
+| Factor | Weight | What it evaluates |
+|---|---:|---|
+| Style compatibility | 17% | coherent/cross-compatible aesthetics, not colour |
+| Silhouette & proportions | 15% | slim/relaxed/oversized balance, cropped/longline/wide relationships |
+| Formality & occasion | 13% | internal consistency and distance from the selected occasion |
+| Layer construction | 12% | bulk under outerwear, longline/crop conflicts, layer roles |
+| Material & texture | 10% | texture harmony and known incompatible combinations |
+| Pattern coordination | 9% | quiet anchors vs competing stripes/checks/graphics |
+| Colour harmony | 8% | neutrals, tonal, analogous, contrast relationships |
+| Season & temperature | 6% | seasons and aggregate warmth; blank temperature still works |
+| Personal/reference affinity | 10% | selected reference, palette, fit/formality/layering, prior feedback |
+
+Colour and weather therefore cannot dominate. Layer construction does not give temperature a second vote. Material `unknown` receives a neutral-cautious score rather than an invented fabric prediction.
+
+Large searches are bounded: base candidates are pre-ranked, layer/shoe choices are capped, and accessories are scored only for the best 60 cores. In the VM, a 54-item benchmark produced three outfits in **0.458 seconds**; this is not a Pi 3 timing guarantee.
+
+Style references are analysed locally for palette, contrast, texture, foreground proportions, possible layering, and an editable starting aesthetic/formality. Correct these suggestions before saving. References never become wardrobe items. The selected reference changes the personal affinity score; an occasion still matters, so a streetwear reference is not expected to override a formal request.
+
+The short explanation mentions only useful visible factors. Flat-lay boards use the stored transparent images, preserve each image’s aspect ratio inside role-based boxes, add subtle CSS shadows, and never generate replacement garments.
+
+## Tests
+
+After installing development dependencies:
+
+```bash
+cd /home/user/wardrobe-clock
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m playwright install chromium
+# On Debian/Ubuntu, if shared libraries are missing:
+sudo .venv/bin/python -m playwright install-deps chromium
+./scripts/test.sh
+```
+
+Latest complete run in the available VM:
+
+```text
+17 passed in 19.34s
+```
+
+The suite includes real Chromium workflows and real TCP listener checks, not only unit tests. See **`docs/TEST_REPORT.md`** for the exact tested behaviours, real-photo outcomes, and what remains hardware-specific.
+
+## Backup and recovery
+
+Stop the service before a simple consistent file backup:
+
+```bash
+sudo systemctl stop wardrobe-clock.service
+cp -a /home/pi/wardrobe-clock/data /home/pi/wardrobe-clock-backup-$(date +%F)
+sudo systemctl start wardrobe-clock.service
+```
+
+Restore that `data/` directory only while the service is stopped, then restart. Do not share `secret_key` or the database password hash publicly.
+
+### Forgotten website password
+
+Physical/local administration can reset website authentication without deleting clothes:
+
+```bash
+sudo systemctl stop wardrobe-clock.service
+cd /home/pi/wardrobe-clock
+.venv/bin/python - <<'PY'
+import sqlite3
+con = sqlite3.connect('data/wardrobe.sqlite3')
+con.execute('DELETE FROM users')
+con.commit(); con.close()
+PY
+rm -f data/secret_key       # invalidates existing website sessions
+sudo systemctl start wardrobe-clock.service
+```
+
+Create a new password in local Settings. This does not change the Linux password or wardrobe items.
+
+## Troubleshooting
+
+### Installation/startup
+
+- **`externally-managed-environment`:** use the supplied `.venv` installer; do not force system-wide pip.
+- **Chromium missing:** `sudo apt install chromium`; the kiosk script also recognises `chromium-browser`.
+- **Port already in use:** choose `WARDROBE_LOCAL_PORT=5001` and/or `WARDROBE_REMOTE_PORT=8081`, then update kiosk/proxy bookmarks accordingly.
+- **Database is locked:** run only one application instance per data directory. SQLite WAL allows browser readers, but two app services are not supported.
+- **Data disappeared:** check that `WARDROBE_DATA_DIR` points to the same absolute directory in manual and systemd runs.
+
+### PC/network access
+
+- **Switch refuses to turn ON:** create the website password first.
+- **PC cannot connect:** confirm the switch is ON, use the displayed port-8080 URL, check `hostname -I`, and disable Wi-Fi client isolation. Test `curl http://PI_IP:8080/api/health` from the PC; it should require authentication for wardrobe APIs, not be unreachable.
+- **Connection works on the Pi but not the PC:** port 5000 is loopback-only by design. Use 8080. Check router AP isolation and host firewall rules.
+- **After OFF the page still appears cached:** an already rendered browser page may remain visible, but new API/network requests fail because the socket is closed. Refresh to confirm.
+- **No internet is required:** do not enable router port forwarding or a cloud tunnel.
+
+### Authentication
+
+- **Incorrect password:** check keyboard layout/caps lock. Five failures per IP in five minutes trigger a cool-down; wait for the shown retry interval.
+- **CSRF error:** reload the page to obtain a fresh session token, then log in again.
+- **Logged out:** sessions expire after 12 hours or when the data `secret_key` is reset.
+- **Password recovery:** use the local procedure above; there is deliberately no default password or remote reset bypass.
+
+### Clothing import
+
+- **No garments found:** use a less patterned floor, increase contrast/light, separate items, and retry sensitivity. Use **Add a missed item** as a fallback.
+- **Floor included in a cut-out:** lower sensitivity, reduce shadows, or reselect a tighter region.
+- **Several clothes combined:** do not accept it as one garment. Reselect each region or discard it; warned items require acknowledgement.
+- **Category/material is wrong:** correct it in the preview. Material is deliberately `unknown` by default; no fake fibre inference is made.
+- **Transparent image rejected:** use the built-in processor rather than uploading an opaque image to the API. Confirmed images must be real transparent PNGs.
+- **Large upload fails:** confirm fewer items per batch; the request limit is 90 MB and each encoded image has a separate safety limit.
+
+### Display/performance
+
+- **Settings says `simulated`:** no writable backlight or usable X11 output was detected. Physical dimming is not being claimed.
+- **Backlight permission denied:** run `enable_backlight.sh`, log out/in, and restart the service.
+- **HDMI does not dim in Wayland:** `xrandr` cannot control every Wayland driver. Prefer sysfs backlight where available, or test the desktop’s supported display-power mechanism.
+- **Slow recommendations:** correct wardrobe attributes, keep images reasonably sized, and avoid running PC processing on the Pi. PC browser CV is intentionally not part of the Pi runtime.
+- **Inspect errors:** `journalctl -u wardrobe-clock.service -n 100 --no-pager`; browser developer tools can be used on the PC without enabling any remote debugging port on the Pi.
+
+## Photograph and fixture credits
+
+The clock background is Alice Donovan Rouse’s CC0 “Mountain sunrise”, bundled locally with attribution in `wardrobe/static/assets/LICENSE.txt`. Real test-photo credits and licences are in `tests/fixtures/LICENSES.txt`. Test garments are never seeded into the production wardrobe.

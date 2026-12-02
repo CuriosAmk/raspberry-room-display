@@ -1,0 +1,9 @@
+Clock background: “Mountain sunrise”, Haleakalā National Park.
+Photographer: Alice Donovan Rouse (Unsplash, published 15 March 2016).
+Source: https://commons.wikimedia.org/wiki/File:Mountain_sunrise_(Unsplash).jpg
+Original: https://unsplash.com/photos/UweNcthlmDc
+License: Creative Commons CC0 1.0 Universal / public domain.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The bundled clock-panorama.jpg is a landscape crop and resize of the genuine
+photograph, not AI-generated imagery. It is served locally and needs no network.

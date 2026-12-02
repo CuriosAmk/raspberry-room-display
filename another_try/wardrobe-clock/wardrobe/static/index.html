@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#151713">
+  <title>Wardrobe Clock</title>
+  <link rel="icon" href="/static/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<svg class="svg-defs" aria-hidden="true"><defs>
+  <symbol id="i-shirt" viewBox="0 0 24 24"><path d="M8.2 3.3 3.7 5.5a1 1 0 0 0-.5 1.3l1.5 3.5 2.1-.8V20h10.2V9.5l2.1.8 1.5-3.5a1 1 0 0 0-.5-1.3l-4.5-2.2-1.4 2.2a3.6 3.6 0 0 1-4.8 0L8.2 3.3Z" fill="currentColor"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7v5l3.5 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="m9.7 3-.5 2.1-1.6.9-2-.5L4 8.5l1.5 1.6v2L4 13.7l1.6 2.9 2-.5 1.6.9.5 2.1h3.4l.5-2.1 1.6-.9 2 .5 1.6-2.9-1.5-1.6v-2l1.5-1.6-1.6-3-2 .5-1.6-.9-.5-2.1H9.7Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="11.6" cy="11.1" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 2 1.7 6.3L20 10l-6.3 1.7L12 18l-1.7-6.3L4 10l6.3-1.7L12 2Z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" fill="currentColor"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="14" y="3" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3" y="14" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="14" y="14" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-reference" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8.5" cy="9" r="1.5" fill="currentColor"/><path d="m5 17 4.5-4 3 2.5 3.5-5 3 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-4 4 4-4 4 4M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3m2 0-1 13H8L7 7m4 4v5m3-5v5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+</defs></svg>
+
+<div id="clock-screen" class="clock-screen" aria-label="Digital clock">
+  <div class="clock-photo"></div><div class="clock-shade"></div>
+  <main class="clock-content">
+    <div id="clock-time" class="clock-time">--:--</div>
+    <div id="clock-date" class="clock-date">Loading date</div>
+  </main>
+  <div id="night-indicator" class="night-indicator" hidden><svg><use href="#i-moon"/></svg><span>Night display</span></div>
+  <div id="clock-hint" class="clock-hint">Touch anywhere for controls</div>
+  <div id="clock-controls" class="clock-controls" aria-label="Clock controls">
+    <button id="open-wardrobe" class="clock-icon clothing-icon" aria-label="Open wardrobe" title="Wardrobe"><svg><use href="#i-shirt"/></svg></button>
+    <button id="open-settings" class="clock-icon" aria-label="Display settings" title="Display settings"><svg><use href="#i-settings"/></svg></button>
+    <button id="fullscreen" class="clock-icon" aria-label="Enter fullscreen" title="Fullscreen"><svg><use href="#i-expand"/></svg></button>
+  </div>
+</div>
+
+<div id="wardrobe-screen" class="wardrobe-screen" hidden>
+  <header class="app-header">
+    <div class="brand-wrap">
+      <button id="back-clock" class="icon-button back-clock" aria-label="Back to clock"><svg><use href="#i-back"/></svg></button>
+      <div class="brand-mark"><svg><use href="#i-shirt"/></svg></div>
+      <div><div class="brand">Wardrobe</div><div class="brand-sub">Your pieces, thoughtfully combined</div></div>
+    </div>
+    <div class="header-actions"><span id="connection-pill" class="connection-pill">On this Pi</span><button id="logout" class="text-button" hidden>Log out</button></div>
+  </header>
+  <nav class="app-nav" aria-label="Wardrobe sections">
+    <button class="nav-button active" data-view="recommend"><svg><use href="#i-spark"/></svg><span>Outfits</span></button>
+    <button class="nav-button" data-view="wardrobe"><svg><use href="#i-grid"/></svg><span>Wardrobe</span></button>
+    <button class="nav-button" data-view="import"><svg><use href="#i-plus"/></svg><span>Add clothes</span></button>
+    <button class="nav-button" data-view="references"><svg><use href="#i-reference"/></svg><span>Style references</span></button>
+    <button class="nav-button" data-view="settings"><svg><use href="#i-settings"/></svg><span>Settings</span></button>
+  </nav>
+
+  <main class="app-main">
+    <section id="view-recommend" class="app-view active">
+      <div class="section-heading"><div><p class="eyebrow">A considered starting point</p><h1>What should I wear?</h1><p>Ranked from your actual wardrobe using cut, style, layers, formality, texture, pattern, palette and season.</p></div></div>
+      <form id="recommend-form" class="recommend-controls panel">
+        <label>Occasion<select id="occasion"><option value="casual">Casual</option><option value="smart">Smart casual</option><option value="work">Work</option><option value="formal">Formal</option><option value="evening">Evening</option><option value="outdoor">Outdoor</option><option value="sport">Sport</option></select></label>
+        <label>Temperature <span class="optional">optional</span><div class="input-unit"><input id="temperature" type="number" min="-60" max="60" step="1" placeholder="—"><span>°C</span></div></label>
+        <label>Style reference<select id="recommend-reference"><option value="">Active reference</option></select></label>
+        <button class="primary-button" type="submit"><svg><use href="#i-spark"/></svg>Recommend an outfit</button>
+      </form>
+      <div id="outfit-results" class="outfit-results"><div class="empty-state"><div class="empty-icon"><svg><use href="#i-spark"/></svg></div><h2>Your next outfit starts here</h2><p>Add your clothes, then choose an occasion. Weather is optional and never the main stylist.</p><button class="secondary-button" data-go="import">Add clothing</button></div></div>
+    </section>
+
+    <section id="view-wardrobe" class="app-view">
+      <div class="section-heading inline"><div><p class="eyebrow">Your collection</p><h1>Wardrobe</h1><p id="wardrobe-count">Loading your pieces…</p></div><button class="primary-button" data-go="import"><svg><use href="#i-plus"/></svg>Add clothes</button></div>
+      <div class="wardrobe-toolbar panel"><label class="search-box"><svg><use href="#i-search"/></svg><input id="wardrobe-search" type="search" placeholder="Search name, style, material…" aria-label="Search wardrobe"></label><select id="category-filter" aria-label="Filter by category"><option value="">All categories</option><option value="top">Tops</option><option value="trousers">Trousers</option><option value="skirt">Skirts</option><option value="shorts">Shorts</option><option value="dress">Dresses</option><option value="outerwear">Outerwear</option><option value="shoes">Shoes</option><option value="accessory">Accessories</option></select></div>
+      <div id="wardrobe-grid" class="wardrobe-grid"></div>
+    </section>
+
+    <section id="view-import" class="app-view">
+      <div class="section-heading"><p class="eyebrow">Processed privately on this computer</p><h1>Add a photograph of your clothes</h1><p>Lay items flat with clear space around each one. Detection, separation and background removal happen in this browser; the original is never uploaded.</p></div>
+      <div id="import-start" class="import-layout">
+        <label id="photo-dropzone" class="photo-dropzone panel"><input id="photo-input" type="file" accept="image/jpeg,image/png,image/webp"><span class="upload-circle"><svg><use href="#i-upload"/></svg></span><strong>Choose a multi-item photograph</strong><span>or drop it here · JPEG, PNG or WebP · up to 25 MB</span><span class="privacy-note"><svg><use href="#i-check"/></svg> Stays on this PC during processing</span></label>
+        <aside class="panel photo-guide"><h2>For the cleanest result</h2><ol><li>Use even light and avoid hard shadows.</li><li>Leave a hand-width between garments.</li><li>Keep every item fully inside the frame.</li><li>Use a floor that contrasts with the clothes.</li></ol><label class="range-label">Separation sensitivity <output id="sensitivity-value">1.0</output><input id="sensitivity" type="range" min="0.6" max="1.8" step="0.1" value="1"></label><p class="field-help">Higher sensitivity finds lower-contrast garments but may include more floor texture.</p></aside>
+      </div>
+      <div id="processing-status" class="processing-status panel" hidden><div class="spinner"></div><div><strong id="processing-title">Reading your photograph…</strong><p id="processing-detail">Nothing is being uploaded.</p></div></div>
+      <div id="import-review" hidden>
+        <div class="review-banner panel"><div><p class="eyebrow">Review before transfer</p><h2 id="detection-summary">Detected items</h2><p id="detection-message">Check each cut-out and automatic suggestion. Nothing has been sent yet.</p></div><div class="review-actions"><button id="cancel-import" class="secondary-button">Cancel</button><button id="confirm-upload" class="primary-button"><svg><use href="#i-check"/></svg>Confirm and Upload</button></div></div>
+        <div id="review-tools" class="review-tools panel"><button id="add-region" class="text-button">+ Add a missed item</button><button id="retry-detection" class="text-button">Retry automatic detection</button><span>Connected or overlapping? Use “Reselect” on its card and draw around one garment.</span></div>
+        <div id="detected-grid" class="detected-grid"></div>
+        <div class="review-footer"><button id="cancel-import-bottom" class="secondary-button">Cancel — send nothing</button><button id="confirm-upload-bottom" class="primary-button"><svg><use href="#i-check"/></svg>Confirm and Upload</button></div>
+      </div>
+    </section>
+
+    <section id="view-references" class="app-view">
+      <div class="section-heading"><p class="eyebrow">Teach your taste</p><h1>Style references</h1><p>Save an outfit or aesthetic you like. Palette and visual character are analysed locally; the editable style notes guide future rankings. Reference clothes are never added to your wardrobe.</p></div>
+      <div class="reference-layout">
+        <form id="reference-form" class="panel reference-form">
+          <label id="reference-drop" class="reference-preview"><input id="reference-input" type="file" accept="image/jpeg,image/png,image/webp"><img id="reference-preview-image" alt="Style reference preview" hidden><span id="reference-placeholder"><svg><use href="#i-reference"/></svg><strong>Choose a reference photograph</strong><small>Analysed on this PC</small></span></label>
+          <input type="hidden" id="reference-image-data">
+          <label>Name<input id="reference-name" maxlength="100" placeholder="e.g. Relaxed autumn tailoring"></label>
+          <div class="form-grid two"><label>Aesthetic<select id="reference-aesthetic"></select></label><label>Formality<select id="reference-formality"><option value="1">1 · Very casual</option><option value="2" selected>2 · Casual</option><option value="3">3 · Smart</option><option value="4">4 · Dressy</option><option value="5">5 · Formal</option></select></label><label>Silhouette<select id="reference-fit"><option>slim</option><option selected>regular</option><option>relaxed</option><option>oversized</option></select></label><label>Layering<select id="reference-layering"><option value="minimal">Minimal</option><option value="light" selected>Light / optional</option><option value="layered">Layered</option></select></label></div>
+          <div><span class="field-label">Derived palette</span><div id="reference-palette" class="palette-row"><span class="muted">Choose a photograph first</span></div></div>
+          <label>Styling notes<textarea id="reference-notes" maxlength="400" rows="3" placeholder="e.g. cropped jacket, straight trousers, tonal leather accessories"></textarea></label>
+          <button id="save-reference" class="primary-button" type="submit" disabled>Save and use reference</button>
+          <p class="field-help">The analyser suggests palette, contrast and a starting aesthetic. Correct those suggestions so the recommendation system learns your intent, not just pixels.</p>
+        </form>
+        <div><h2 class="subsection-title">Saved references</h2><div id="reference-list" class="reference-list"></div></div>
+      </div>
+    </section>
+
+    <section id="view-settings" class="app-view">
+      <div class="section-heading"><p class="eyebrow">Quiet when you need it</p><h1>Settings</h1><p>The clock and server stay running at night. Only the display changes.</p></div>
+      <div class="settings-grid">
+        <form id="night-form" class="panel settings-card"><div class="card-title"><span class="title-icon"><svg><use href="#i-moon"/></svg></span><div><h2>Night display</h2><p>Uses the Pi’s local system time.</p></div></div><div class="form-grid two"><label>Dim or switch off at<input id="night-start" type="time" required></label><label>Restore at<input id="night-end" type="time" required></label></div><label>Overnight behaviour<select id="night-mode"><option value="dim">Dim significantly</option><option value="off">Display off (app keeps running)</option></select></label><div class="form-grid two"><label>Night brightness <span id="night-brightness-value" class="inline-value">12%</span><input id="night-brightness" type="range" min="1" max="40"></label><label>Day brightness <span id="normal-brightness-value" class="inline-value">85%</span><input id="normal-brightness" type="range" min="30" max="100"></label></div><button class="primary-button" type="submit">Save display schedule</button><div id="display-status" class="status-box">Checking display…</div></form>
+        <section id="pc-access-card" class="panel settings-card"><div class="card-title"><span class="title-icon"><svg><use href="#i-grid"/></svg></span><div><h2>PC Access</h2><p>Off by default and after every restart.</p></div><label class="switch"><input id="pc-access-toggle" type="checkbox" role="switch"><span></span></label></div><p>Opens a separate local-network web server for wardrobe management. Your touchscreen app stays available either way.</p><div id="pc-access-details" class="status-box off"><strong>PC Access is off</strong><span>No remote wardrobe listener is running.</span></div><div id="pc-url-wrap" class="pc-url" hidden><label for="pc-url">Open this address on your PC</label><div><input id="pc-url" readonly><button id="copy-url" class="secondary-button" type="button">Copy</button></div><small>Use only your trusted local network. HTTP is not encrypted; see the README for optional HTTPS.</small></div></section>
+        <form id="password-form" class="panel settings-card"><div class="card-title"><span class="title-icon"><svg><use href="#i-check"/></svg></span><div><h2>Website password</h2><p>Separate from your Raspberry Pi login.</p></div></div><label>Current password<input id="current-password" type="password" autocomplete="current-password" required></label><div class="form-grid two"><label>New password<input id="new-password" type="password" minlength="10" autocomplete="new-password" required></label><label>Repeat new password<input id="confirm-new-password" type="password" minlength="10" autocomplete="new-password" required></label></div><button class="secondary-button" type="submit">Change website password</button></form>
+        <section class="panel settings-card"><div class="card-title"><span class="title-icon"><svg><use href="#i-clock"/></svg></span><div><h2>Local by design</h2><p>No account, cloud API or tunnelling service.</p></div></div><ul class="privacy-list"><li>Original clothing photographs remain in the PC browser.</li><li>Only confirmed transparent PNGs and metadata are transferred.</li><li>Wardrobe data is stored in SQLite on this Pi.</li><li>Recommendations work without internet access.</li></ul></section>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="auth-screen" class="auth-screen" hidden>
+  <div class="auth-photo"></div><div class="auth-card"><div class="auth-brand"><span class="brand-mark"><svg><use href="#i-shirt"/></svg></span><span>Wardrobe Clock</span></div><p class="eyebrow" id="auth-eyebrow">Private wardrobe</p><h1 id="auth-title">Welcome back</h1><p id="auth-description">Log in to manage the wardrobe on your local network.</p><form id="auth-form"><label id="auth-password-label">Website password<input id="auth-password" type="password" autocomplete="current-password" required autofocus></label><label id="auth-confirm-label" hidden>Repeat password<input id="auth-confirm" type="password" autocomplete="new-password"></label><div id="auth-error" class="form-error" role="alert"></div><button id="auth-submit" class="primary-button" type="submit">Log in</button></form><p class="auth-footnote">No cloud account · No public access · Separate from the Pi’s Linux password</p></div>
+</div>
+
+<div id="edit-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="edit-title"><div class="modal-backdrop" data-close-modal></div><div class="modal-card"><button class="modal-close icon-button" data-close-modal aria-label="Close"><svg><use href="#i-close"/></svg></button><div class="modal-item-preview checkerboard"><img id="edit-image" alt="Clothing item"></div><form id="edit-form"><p class="eyebrow">Wardrobe details</p><h2 id="edit-title">Edit clothing</h2><input id="edit-id" type="hidden"><div id="edit-fields"></div><div class="modal-actions"><button id="delete-item" class="danger-button" type="button"><svg><use href="#i-trash"/></svg>Delete</button><button class="primary-button" type="submit">Save changes</button></div></form></div></div>
+
+<div id="region-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="region-title"><div class="modal-backdrop"></div><div class="region-card"><p class="eyebrow">Local correction</p><h2 id="region-title">Draw around one garment</h2><p>Include a little floor around the edges. The selected region will be separated again on this PC; the original still is not uploaded.</p><div id="region-canvas-wrap" class="region-canvas-wrap"><canvas id="region-canvas"></canvas></div><div class="modal-actions"><button id="cancel-region" class="secondary-button">Cancel</button><span class="muted">Drag on the photograph to select</span></div></div></div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="display-blank" class="display-blank" hidden aria-label="Display off; touch to wake visually"></div>
+<script src="/static/js/processor.js"></script>
+<script src="/static/js/app.js"></script>
+</body>
+</html>
