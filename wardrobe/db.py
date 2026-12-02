@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS feedback (
 """
 
 DEFAULT_SETTINGS = {
+    "clock_background": "photo",
     "night_start": "22:00",
     "night_end": "06:00",
     "night_mode": "dim",

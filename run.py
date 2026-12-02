@@ -4,8 +4,20 @@
 PC Access starts a separate LAN listener only when enabled in the local UI.
 """
 import os
-from werkzeug.serving import make_server
-from wardrobe import create_app
+import sys
+
+try:
+    from werkzeug.serving import make_server
+    from wardrobe import create_app
+except ModuleNotFoundError as exc:
+    print(
+        f"Missing Python package: {exc.name}. Install the project dependencies first:\n"
+        "  python3 -m venv .venv\n"
+        "  .venv/bin/pip install -r requirements.txt\n"
+        "Then start with: .venv/bin/python run.py",
+        file=sys.stderr,
+    )
+    raise SystemExit(2) from exc
 
 app = create_app()
 port = int(os.environ.get("WARDROBE_LOCAL_PORT", "5000"))

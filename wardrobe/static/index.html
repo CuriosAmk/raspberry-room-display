@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#151713">
   <title>Wardrobe Clock</title>
   <link rel="icon" href="/static/assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/app.css?v=2">
 </head>
 <body>
 <svg class="svg-defs" aria-hidden="true"><defs>
@@ -112,6 +112,7 @@
     <section id="view-settings" class="app-view">
       <div class="section-heading"><p class="eyebrow">Quiet when you need it</p><h1>Settings</h1><p>The clock and server stay running at night. Only the display changes.</p></div>
       <div class="settings-grid">
+        <section id="clock-appearance-card" class="panel settings-card"><div class="card-title"><span class="title-icon"><svg><use href="#i-clock"/></svg></span><div><h2>Clock background</h2><p>Photograph or pure black with a white clock.</p></div><label class="switch" title="Black background with white clock"><input id="black-clock-toggle" type="checkbox" role="switch" aria-label="Black background with white clock"><span></span></label></div><div id="clock-background-status" class="status-box" aria-live="polite">Mountain photograph</div><p>Turn the switch on for a completely black background and white time/date. Your choice is saved on the Pi and restored after restart. Night dimming still applies.</p></section>
         <form id="night-form" class="panel settings-card"><div class="card-title"><span class="title-icon"><svg><use href="#i-moon"/></svg></span><div><h2>Night display</h2><p>Uses the Pi’s local system time.</p></div></div><div class="form-grid two"><label>Dim or switch off at<input id="night-start" type="time" required></label><label>Restore at<input id="night-end" type="time" required></label></div><label>Overnight behaviour<select id="night-mode"><option value="dim">Dim significantly</option><option value="off">Display off (app keeps running)</option></select></label><div class="form-grid two"><label>Night brightness <span id="night-brightness-value" class="inline-value">12%</span><input id="night-brightness" type="range" min="1" max="40"></label><label>Day brightness <span id="normal-brightness-value" class="inline-value">85%</span><input id="normal-brightness" type="range" min="30" max="100"></label></div><button class="primary-button" type="submit">Save display schedule</button><div id="display-status" class="status-box">Checking display…</div></form>
         <section id="pc-access-card" class="panel settings-card"><div class="card-title"><span class="title-icon"><svg><use href="#i-grid"/></svg></span><div><h2>PC Access</h2><p>Off by default and after every restart.</p></div><label class="switch"><input id="pc-access-toggle" type="checkbox" role="switch"><span></span></label></div><p>Opens a separate local-network web server for wardrobe management. Your touchscreen app stays available either way.</p><div id="pc-access-details" class="status-box off"><strong>PC Access is off</strong><span>No remote wardrobe listener is running.</span></div><div id="pc-url-wrap" class="pc-url" hidden><label for="pc-url">Open this address on your PC</label><div><input id="pc-url" readonly><button id="copy-url" class="secondary-button" type="button">Copy</button></div><small>Use only your trusted local network. HTTP is not encrypted; see the README for optional HTTPS.</small></div></section>
         <form id="password-form" class="panel settings-card"><div class="card-title"><span class="title-icon"><svg><use href="#i-check"/></svg></span><div><h2>Website password</h2><p>Separate from your Raspberry Pi login.</p></div></div><label>Current password<input id="current-password" type="password" autocomplete="current-password" required></label><div class="form-grid two"><label>New password<input id="new-password" type="password" minlength="10" autocomplete="new-password" required></label><label>Repeat new password<input id="confirm-new-password" type="password" minlength="10" autocomplete="new-password" required></label></div><button class="secondary-button" type="submit">Change website password</button></form>
@@ -132,6 +133,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div id="display-blank" class="display-blank" hidden aria-label="Display off; touch to wake visually"></div>
 <script src="/static/js/processor.js"></script>
-<script src="/static/js/app.js"></script>
+<script src="/static/js/app.js?v=2"></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
 # Verification report
 
 **Final verification date:** 2 December 2026  
-**Final command:** `python3 -m py_compile run.py wardrobe/*.py tests/*.py && bash -n scripts/*.sh && pytest -q`  
-**Final result:** `17 passed in 19.34s`
+**Final command:** `python3 -m py_compile run.py wardrobe/*.py tests/*.py && node --check wardrobe/static/js/app.js && bash -n scripts/*.sh && pytest -q`  
+**Final result:** `17 passed in 20.69s`
 
 ## Environment actually inspected and used
 
@@ -22,8 +22,10 @@ No statement below assumes a physical Pi test that was not performed.
 - Application factory and database initialise successfully.
 - `/api/health` succeeds and the local clock document loads.
 - The browser displays current local time/date and the bundled local photographic background.
+- **Settings → Clock background** switches immediately between the photograph and a computed `rgb(0, 0, 0)` background with `rgb(255, 255, 255)` time/date. The photograph is hidden in black mode; controls remain available.
+- Only `photo` and `black` are accepted by the settings API. The selected mode was stored in SQLite, verified after an actual process restart, and rendered in both modes at 800×480.
 - Clock → wardrobe and clock → settings navigation works; browser navigation between all wardrobe sections works.
-- No duplicate HTML IDs were found (120 IDs checked).
+- No duplicate HTML IDs were found (123 IDs checked).
 - A real application process was terminated and restarted during the browser test. Items, edited attributes, references, settings, password hashes, and images remained available.
 - PC Access returned to its OFF default after that restart.
 - No critical application errors, tracebacks, browser page errors, or console errors were present in the final workflow logs.

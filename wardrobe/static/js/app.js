@@ -4,7 +4,7 @@
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const state = { local: true, csrf: "", setupRequired: false, settings: {}, items: [], references: [],
     detected: [], sourceCanvas: null, sourceFile: null, reference: null, currentView: "recommend", controlsTimer: null,
-    region: null, displayBlankTimer: null, nightDirty: false };
+    region: null, displayBlankTimer: null, nightDirty: false, clockBackgroundSaving: false };
   const categories = ["top", "trousers", "skirt", "shorts", "dress", "outerwear", "shoes", "accessory"];
   const styles = ["casual", "smart", "formal", "streetwear", "sporty", "outdoor", "minimalist", "heritage", "bohemian", "elegant"];
   const patterns = ["solid", "subtle texture", "striped", "checked", "floral", "graphic", "colourblock", "patterned", "unknown"];
@@ -46,6 +46,14 @@
     const now = new Date();
     $("#clock-time").textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
     $("#clock-date").textContent = now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  }
+
+  function applyClockBackground(mode = "photo") {
+    const black = mode === "black";
+    $("#clock-screen").classList.toggle("black-clock", black);
+    if (!state.clockBackgroundSaving) $("#black-clock-toggle").checked = black;
+    $("#clock-background-status").textContent = black ? "Pure black · white time and date" : "Mountain photograph";
+    $("meta[name=theme-color]").content = black ? "#000000" : "#151713";
   }
 
   function showClockControls() {
@@ -349,6 +357,7 @@
       $("#night-brightness-value").textContent = `${state.settings.night_brightness}%`; $("#normal-brightness-value").textContent = `${state.settings.normal_brightness}%`;
     }
     $("#occasion").value = state.settings.occasion || "casual"; $("#temperature").value = state.settings.temperature ?? "";
+    if (!state.clockBackgroundSaving) applyClockBackground(state.settings.clock_background || "photo");
     updateDisplayStatus(data.display);
     if (state.local) await refreshPCAccess();
     $("#pc-access-card").hidden = !state.local;
@@ -368,6 +377,20 @@
       // Wardrobe remains usable when adjusting settings; blanking applies on the clock screen.
       $("#display-blank").hidden = true;
     } else $("#display-blank").hidden = !(display.night_active && display.mode === "off" && state.local);
+  }
+
+  async function toggleClockBackground() {
+    const toggle = $("#black-clock-toggle"), mode = toggle.checked ? "black" : "photo";
+    state.clockBackgroundSaving = true; toggle.disabled = true; applyClockBackground(mode);
+    try {
+      const result = await api("/api/settings", { method: "PUT", body: { clock_background: mode } });
+      state.settings = result.settings;
+      toast(mode === "black" ? "Black clock background saved." : "Photographic clock background saved.");
+    } catch (e) { toast(e.message, true); }
+    finally {
+      state.clockBackgroundSaving = false; toggle.disabled = false;
+      applyClockBackground(state.settings.clock_background || "photo");
+    }
   }
 
   async function saveNightSettings(event) {
@@ -443,6 +466,7 @@
     $("#reference-aesthetic").innerHTML = optionList(styles, "minimalist");
     $("#reference-input").addEventListener("change", event => selectReference(event.target.files[0])); $("#reference-form").addEventListener("submit", saveReference);
     $("#recommend-form").addEventListener("submit", recommend);
+    $("#black-clock-toggle").addEventListener("change", toggleClockBackground);
     $("#night-form").addEventListener("submit", saveNightSettings);
     $("#night-form").addEventListener("input", () => { state.nightDirty = true; });
     $("#night-brightness").addEventListener("input", () => $("#night-brightness-value").textContent = `${$("#night-brightness").value}%`);

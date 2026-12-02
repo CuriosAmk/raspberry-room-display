@@ -171,6 +171,17 @@ def test_complete_browser_workflow(tmp_path):
 
             # Settings and first-run password are real, then the LAN listener is switched on.
             page.locator(".nav-button[data-view=settings]").click()
+            assert not page.locator("#black-clock-toggle").is_checked()
+            with page.expect_response(lambda r: r.url.endswith("/api/settings") and r.request.method == "PUT") as background_response:
+                page.locator("#clock-appearance-card .switch span").click()
+            assert background_response.value.json()["settings"]["clock_background"] == "black"
+            page.locator("#back-clock").click(); page.wait_for_timeout(250)
+            assert "black-clock" in page.locator("#clock-screen").get_attribute("class")
+            assert page.locator("#clock-screen").evaluate("e=>getComputedStyle(e).backgroundColor") == "rgb(0, 0, 0)"
+            assert page.locator("#clock-time").evaluate("e=>getComputedStyle(e).color") == "rgb(255, 255, 255)"
+            assert not page.locator(".clock-photo").is_visible()
+            page.screenshot(path=str(ARTIFACTS / "e2e-clock-black.png"))
+            page.locator("#open-settings").click(); page.wait_for_timeout(250)
             page.locator("#night-start").fill("21:45"); page.locator("#night-end").fill("06:20"); page.locator("#night-mode").select_option("off")
             with page.expect_response(lambda r: r.url.endswith("/api/settings") and r.request.method == "PUT"):
                 page.locator("#night-form button[type=submit]").click()
@@ -178,7 +189,7 @@ def test_complete_browser_workflow(tmp_path):
             assert settings["night_start"] == "21:45" and settings["night_end"] == "06:20" and settings["night_mode"] == "off"
             page.locator("#new-password").fill("browser-test-password"); page.locator("#confirm-new-password").fill("browser-test-password")
             page.locator("#password-form button").click(); page.wait_for_timeout(600)
-            page.locator(".switch span").click(); page.locator("#pc-url-wrap").wait_for(state="visible", timeout=5000)
+            page.locator("#pc-access-card .switch span").click(); page.locator("#pc-url-wrap").wait_for(state="visible", timeout=5000)
             remote_url = page.locator("#pc-url").input_value()
             remote = requests.Session()
             assert remote.get(remote_url + "/api/items").status_code == 401
@@ -188,7 +199,7 @@ def test_complete_browser_workflow(tmp_path):
             assert remote.post(remote_url + "/api/auth/login", json={"password": "wrong-password"}, headers=headers).status_code == 401
             assert remote.post(remote_url + "/api/auth/login", json={"password": "browser-test-password"}, headers=headers).status_code == 200
             assert remote.get(remote_url + "/api/items").json()["count"] == 6
-            page.locator(".switch span").click(); page.wait_for_timeout(500)
+            page.locator("#pc-access-card .switch span").click(); page.wait_for_timeout(500)
             parsed = urlparse(remote_url)
             probe = socket.socket(); probe.settimeout(.4)
             assert probe.connect_ex((parsed.hostname, parsed.port)) != 0
@@ -203,7 +214,11 @@ def test_complete_browser_workflow(tmp_path):
             page.locator("#delete-item").click(); page.wait_for_timeout(500)
             assert page.locator(".clothing-card").count() == 5
             server.restart()
-            page.goto(server.url, wait_until="networkidle"); page.locator("#open-wardrobe").click(); page.wait_for_timeout(500)
+            page.goto(server.url, wait_until="networkidle")
+            assert "black-clock" in page.locator("#clock-screen").get_attribute("class")
+            assert page.locator("#clock-screen").evaluate("e=>getComputedStyle(e).backgroundColor") == "rgb(0, 0, 0)"
+            assert requests.get(server.url + "/api/settings").json()["settings"]["clock_background"] == "black"
+            page.locator("#open-wardrobe").click(); page.wait_for_timeout(500)
             page.locator(".nav-button[data-view=wardrobe]").click(); page.wait_for_timeout(300)
             assert page.locator(".clothing-card").count() == 5
             assert requests.get(server.url + "/api/items").json()["count"] == 5
@@ -212,17 +227,26 @@ def test_complete_browser_workflow(tmp_path):
             assert probe.connect_ex((parsed.hostname, parsed.port)) != 0
             probe.close()
 
-            # Render the actual small-landscape target, not just a desktop window.
+            # Render both clock appearances on the actual small-landscape target.
             page.set_viewport_size({"width": 800, "height": 480})
             page.locator("#back-clock").click(); page.wait_for_timeout(300)
             assert page.locator("#clock-screen").is_visible()
+            assert "black-clock" in page.locator("#clock-screen").get_attribute("class")
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-            page.screenshot(path=str(ARTIFACTS / "e2e-clock-800x480.png"))
+            page.screenshot(path=str(ARTIFACTS / "e2e-clock-black-800x480.png"))
             page.locator("#open-settings").click(); page.wait_for_timeout(400)
             assert page.locator("#view-settings").is_visible()
             assert page.locator(".nav-button[data-view=settings]").is_visible()
+            assert page.locator("#black-clock-toggle").is_checked()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.screenshot(path=str(ARTIFACTS / "e2e-settings-800x480.png"))
+            with page.expect_response(lambda r: r.url.endswith("/api/settings") and r.request.method == "PUT"):
+                page.locator("#clock-appearance-card .switch span").click()
+            page.locator("#back-clock").click(); page.wait_for_timeout(250)
+            assert "black-clock" not in page.locator("#clock-screen").get_attribute("class")
+            assert page.locator(".clock-photo").is_visible()
+            assert requests.get(server.url + "/api/settings").json()["settings"]["clock_background"] == "photo"
+            page.screenshot(path=str(ARTIFACTS / "e2e-clock-800x480.png"))
             assert not errors, errors
             browser.close(); browser = None
     finally:

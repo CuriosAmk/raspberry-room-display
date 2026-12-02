@@ -311,11 +311,13 @@ def create_app(test_config=None):
     def update_settings():
         data = request.get_json(silent=True) or {}
         current = db.all_settings()
-        allowed = {"night_start", "night_end", "night_mode", "night_brightness", "normal_brightness", "occasion", "temperature"}
+        allowed = {"clock_background", "night_start", "night_end", "night_mode", "night_brightness", "normal_brightness", "occasion", "temperature"}
         if set(data) - allowed:
             return jsonify(error="Unknown setting"), 400
         candidate = {**current, **data}
         try:
+            if candidate["clock_background"] not in {"photo", "black"}:
+                raise ValueError("Clock background must be photo or black")
             for key in ("night_start", "night_end"):
                 datetime.strptime(candidate[key], "%H:%M")
             if candidate["night_mode"] not in {"dim", "off"}:

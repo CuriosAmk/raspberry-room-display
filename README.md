@@ -16,7 +16,7 @@ Touching/overlapping garments, very busy floors, hard shadows, and extremely low
 
 ## Feature summary
 
-- Responsive landscape clock with a bundled **genuine CC0 panoramic mountain photograph**, local date/time, touch-revealed controls, and a black clothing icon on white.
+- Responsive landscape clock with a bundled **genuine CC0 panoramic mountain photograph** or a persistent **pure-black background with white time/date**, local touch-revealed controls, and a black clothing icon on white.
 - Small-screen layout tested at **800×480**, as well as desktop layouts. No fixed output resolution is assumed.
 - Configurable overnight dimming or display-off schedule, using the Pi’s local system time. The application and server never shut down for night mode.
 - Loopback-only touchscreen server on `127.0.0.1:5000`.
@@ -113,6 +113,38 @@ The Pi and PC must be on the same trusted LAN. Port `5000` is intentionally not 
 
 **Transport note:** the built-in LAN server uses HTTP. Passwords and images are protected from unauthenticated network users by the login/session design, but HTTP is not encrypted against a hostile device on the same network. Use only a trusted home LAN. Do not port-forward port 8080 or expose it through a tunnel.
 
+### Accessing PC Access from outside a VM (important)
+
+The app listens on `0.0.0.0:8080` inside the VM when PC Access is ON, but the VM network must make that listener reachable. A VM's NAT address is not automatically a LAN address.
+
+**Option A — bridged networking, recommended for access from any LAN device:**
+
+1. Shut down or pause the VM. In VirtualBox open **Settings → Network → Adapter 1**, select **Attached to: Bridged Adapter**, and choose the host's actual Wi-Fi/Ethernet adapter. In VMware choose **Bridged** instead of NAT.
+2. Start/reconnect the VM and run `hostname -I`. Use an address on the same subnet as the host, normally something like `192.168.1.x` or `192.168.0.x`.
+3. Turn PC Access OFF and ON to refresh the displayed URL, then browse to `http://THAT_VM_IP:8080` while it remains ON.
+4. If both NAT and bridged adapters remain enabled, the displayed URL may belong to the NAT adapter. Use the bridged address shown by `ip -brief address`, or disable the NAT adapter.
+
+**Option B — keep NAT and forward only host-to-VM access (VirtualBox):**
+
+1. Open **VM Settings → Network → Adapter 1 (NAT) → Advanced → Port Forwarding**.
+2. Add TCP rule: Host IP `127.0.0.1`, Host Port `18080`, Guest IP the VM address from `hostname -I` (commonly `10.0.2.15`), Guest Port `8080`.
+3. With PC Access ON, open `http://127.0.0.1:18080` **on the host**, not inside the VM. This configuration is for the host only; use bridged networking for other physical devices.
+
+VMware NAT has a similar **Virtual Network Editor → VMnet8 → NAT Settings → Port Forwarding** option. QEMU can use `hostfwd=tcp:127.0.0.1:18080-:8080`.
+
+Before changing the VM network, verify the listener inside the VM:
+
+```bash
+hostname -I
+ip route
+ss -ltnp | grep ':8080'       # expected: 0.0.0.0:8080 while ON
+curl -i http://127.0.0.1:8080/api/auth/state
+```
+
+The curl command should return HTTP 200 JSON. If it does not, PC Access is off, the password/setup step is incomplete, or the app is not running. If it succeeds but the host cannot connect, the cause is VM routing, host/guest firewalling, or router client isolation—not the website login.
+
+Common address clues: `10.0.2.15` is normally VirtualBox NAT; `192.168.56.x` is normally VirtualBox host-only; `169.254.x.x` means DHCP did not provide a normal network address. A `192.168.56.x` host-only address may work from the host but not from other LAN devices.
+
 ## Raspberry Pi 3B installation
 
 Use a current Raspberry Pi OS Desktop image and copy this folder to `/home/pi/wardrobe-clock`. Then:
@@ -190,6 +222,10 @@ rm ~/.config/autostart/wardrobe-clock.desktop
 ```
 
 PC Access always starts OFF after a service or Pi restart.
+
+## Clock background
+
+Open **Settings → Clock background** on the touchscreen. Leave the switch off for the bundled mountain photograph, or turn on **Black background with white clock** for a pure-black screen with white time/date. The setting saves immediately in SQLite and survives application/Pi restarts. The wardrobe, settings and fullscreen controls remain available, and the night schedule continues to dim or blank the display normally.
 
 ## Night display schedule
 
@@ -304,7 +340,7 @@ sudo .venv/bin/python -m playwright install-deps chromium
 Latest complete run in the available VM:
 
 ```text
-17 passed in 19.34s
+17 passed in 20.69s
 ```
 
 The suite includes real Chromium workflows and real TCP listener checks, not only unit tests. See **`docs/TEST_REPORT.md`** for the exact tested behaviours, real-photo outcomes, and what remains hardware-specific.

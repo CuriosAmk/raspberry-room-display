@@ -80,11 +80,14 @@ def test_invalid_images_and_atomic_batch(client, csrf, app):
 
 
 def test_settings_persist_and_validate(client, csrf, app):
-    response = client.put("/api/settings", json={"night_start": "21:30", "night_end": "06:15", "night_mode": "off", "night_brightness": 8}, headers=csrf)
+    assert client.get("/api/settings").get_json()["settings"]["clock_background"] == "photo"
+    response = client.put("/api/settings", json={"clock_background": "black", "night_start": "21:30", "night_end": "06:15", "night_mode": "off", "night_brightness": 8}, headers=csrf)
     assert response.status_code == 200
     assert response.get_json()["settings"]["night_start"] == "21:30"
+    assert response.get_json()["settings"]["clock_background"] == "black"
     assert response.get_json()["display"]["backend"] == "simulated"
     assert client.put("/api/settings", json={"night_start": "25:99"}, headers=csrf).status_code == 400
+    assert client.put("/api/settings", json={"clock_background": "blue"}, headers=csrf).status_code == 400
     assert client.put("/api/settings", json={"shutdown_pi": True}, headers=csrf).status_code == 400
     # Values are in SQLite, not just process memory.
     connection = sqlite3.connect(app.config["DATABASE"])
@@ -92,6 +95,7 @@ def test_settings_persist_and_validate(client, csrf, app):
     connection.close()
     assert json.loads(stored["night_start"]) == "21:30"
     assert json.loads(stored["night_mode"]) == "off"
+    assert json.loads(stored["clock_background"]) == "black"
 
 
 def test_style_reference_is_not_clothing_and_feedback_validates(client, csrf):
