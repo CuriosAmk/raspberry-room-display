@@ -23,6 +23,7 @@
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 8.8c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11a4.7 4.7 0 0 1 8.8-2.2 4.7 4.7 0 0 1 8.8 2.2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3m2 0-1 13H8L7 7m4 4v5m3-5v5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
 </defs></svg>
@@ -53,6 +54,7 @@
   </header>
   <nav class="app-nav" aria-label="Wardrobe sections">
     <button class="nav-button active" data-view="recommend"><svg><use href="#i-spark"/></svg><span>Outfits</span></button>
+    <button class="nav-button" data-view="favorites"><svg><use href="#i-heart"/></svg><span>Favorites</span></button>
     <button class="nav-button" data-view="wardrobe"><svg><use href="#i-grid"/></svg><span>Wardrobe</span></button>
     <button class="nav-button" data-view="import"><svg><use href="#i-plus"/></svg><span>Add clothes</span></button>
     <button class="nav-button" data-view="references"><svg><use href="#i-reference"/></svg><span>Style references</span></button>
@@ -68,25 +70,30 @@
         <label>Style reference<select id="recommend-reference"><option value="">Active reference</option></select></label>
         <button class="primary-button" type="submit"><svg><use href="#i-spark"/></svg>Recommend an outfit</button>
       </form>
-      <div id="outfit-results" class="outfit-results"><div class="empty-state"><div class="empty-icon"><svg><use href="#i-spark"/></svg></div><h2>Your next outfit starts here</h2><p>Add your clothes, then choose an occasion. Weather is optional and never the main stylist.</p><button class="secondary-button" data-go="import">Add clothing</button></div></div>
+      <div id="outfit-results" class="outfit-results" aria-live="polite"><div class="empty-state"><div class="empty-icon"><svg><use href="#i-spark"/></svg></div><h2>Your next outfit starts here</h2><p>Add your clothes, then choose an occasion. Each recommendation is one combination; press again to try another.</p><button class="secondary-button" data-go="import">Add clothing</button></div></div>
+    </section>
+
+    <section id="view-favorites" class="app-view">
+      <div class="section-heading"><p class="eyebrow">Your personal shortlist</p><h1>Favorite outfits</h1><p>Combinations you have saved from your wardrobe recommendations. They stay here until you remove them or delete one of their clothing items.</p></div>
+      <div id="favorite-outfits" class="outfit-results" aria-live="polite"><div class="empty-state"><h2>Your favorites will live here</h2><p>When an outfit feels right, press “I like this” to save the combination.</p><button class="secondary-button" data-go="recommend">Find an outfit</button></div></div>
     </section>
 
     <section id="view-wardrobe" class="app-view">
       <div class="section-heading inline"><div><p class="eyebrow">Your collection</p><h1>Wardrobe</h1><p id="wardrobe-count">Loading your pieces…</p></div><button class="primary-button" data-go="import"><svg><use href="#i-plus"/></svg>Add clothes</button></div>
-      <div class="wardrobe-toolbar panel"><label class="search-box"><svg><use href="#i-search"/></svg><input id="wardrobe-search" type="search" placeholder="Search name, style, material…" aria-label="Search wardrobe"></label><select id="category-filter" aria-label="Filter by category"><option value="">All categories</option><option value="top">Tops</option><option value="t-shirt">T-shirts</option><option value="shirt">Shirts</option><option value="polo">Polos</option><option value="sweater">Sweaters</option><option value="pullover">Pullovers</option><option value="hoodie">Hoodies</option><option value="trousers">Trousers</option><option value="jeans">Jeans</option><option value="chinos">Chinos</option><option value="shorts">Shorts</option><option value="jacket">Jackets</option><option value="coat">Coats</option><option value="outerwear">Outerwear</option><option value="shoes">Shoes</option><option value="sneakers">Sneakers</option><option value="boots">Boots</option><option value="watch">Watches</option><option value="belt">Belts</option><option value="cap">Caps</option><option value="beanie">Beanies</option><option value="scarf">Scarves</option><option value="accessory">Accessories</option></select></div>
+      <div class="wardrobe-toolbar panel"><label class="search-box"><svg><use href="#i-search"/></svg><input id="wardrobe-search" type="search" placeholder="Search name, style, material…" aria-label="Search wardrobe"></label><select id="category-filter" aria-label="Filter by category"><option value="">All categories</option><option value="top">Tops</option><option value="trousers">Trousers</option><option value="skirt">Skirts</option><option value="shorts">Shorts</option><option value="dress">Dresses</option><option value="outerwear">Outerwear</option><option value="shoes">Shoes</option><option value="accessory">Accessories</option></select></div>
       <div id="wardrobe-grid" class="wardrobe-grid"></div>
     </section>
 
     <section id="view-import" class="app-view">
-      <div class="section-heading"><p class="eyebrow">Processed privately on this computer</p><h1>Add a piece of clothing</h1><p>One garment per photograph. Lay it flat on a contrasting floor. Background removal happens in this browser; the original is never uploaded.</p></div>
+      <div class="section-heading"><p class="eyebrow">Processed privately on this computer</p><h1>Add a photograph of your clothes</h1><p>Lay items flat with clear space around each one. Detection, separation and background removal happen in this browser; the original is never uploaded.</p></div>
       <div id="import-start" class="import-layout">
-        <label id="photo-dropzone" class="photo-dropzone panel"><input id="photo-input" type="file" accept="image/jpeg,image/png,image/webp"><span class="upload-circle"><svg><use href="#i-upload"/></svg></span><strong>Choose a photo of one garment</strong><span>or drop it here · JPEG, PNG or WebP · up to 25 MB</span><span class="privacy-note"><svg><use href="#i-check"/></svg> Stays on this PC during processing</span></label>
-        <aside class="panel photo-guide"><h2>For the cleanest result</h2><ol><li>Use even light and avoid hard shadows.</li><li>Show only one garment in the picture.</li><li>Keep the whole garment inside the frame.</li><li>Use a floor that contrasts with the clothes.</li></ol><label class="range-label">Background sensitivity <output id="sensitivity-value">1.0</output><input id="sensitivity" type="range" min="0.6" max="1.8" step="0.1" value="1"></label><p class="field-help">Higher sensitivity finds lower-contrast garments but may include more floor texture.</p></aside>
+        <label id="photo-dropzone" class="photo-dropzone panel"><input id="photo-input" type="file" accept="image/jpeg,image/png,image/webp"><span class="upload-circle"><svg><use href="#i-upload"/></svg></span><strong>Choose a multi-item photograph</strong><span>or drop it here · JPEG, PNG or WebP · up to 25 MB</span><span class="privacy-note"><svg><use href="#i-check"/></svg> Stays on this PC during processing</span></label>
+        <aside class="panel photo-guide"><h2>For the cleanest result</h2><ol><li>Use even light and avoid hard shadows.</li><li>Leave a hand-width between garments.</li><li>Keep every item fully inside the frame.</li><li>Use a floor that contrasts with the clothes.</li></ol><label class="range-label">Separation sensitivity <output id="sensitivity-value">1.0</output><input id="sensitivity" type="range" min="0.6" max="1.8" step="0.1" value="1"></label><p class="field-help">Higher sensitivity finds lower-contrast garments but may include more floor texture.</p></aside>
       </div>
       <div id="processing-status" class="processing-status panel" hidden><div class="spinner"></div><div><strong id="processing-title">Reading your photograph…</strong><p id="processing-detail">Nothing is being uploaded.</p></div></div>
       <div id="import-review" hidden>
-        <div class="review-banner panel"><div><p class="eyebrow">Review before transfer</p><h2 id="detection-summary">Detected items</h2><p id="detection-message">Check the cut-out and automatic suggestion. Nothing has been sent yet.</p></div><div class="review-actions"><button id="cancel-import" class="secondary-button">Cancel</button><button id="confirm-upload" class="primary-button"><svg><use href="#i-check"/></svg>Confirm and Upload</button></div></div>
-        <div id="review-tools" class="review-tools panel"><button id="retry-detection" class="text-button">Retry automatic detection</button><span>Cut-out looks wrong? Use “Reselect” on its card and draw a box around the garment.</span></div>
+        <div class="review-banner panel"><div><p class="eyebrow">Review before transfer</p><h2 id="detection-summary">Detected items</h2><p id="detection-message">Check each cut-out and automatic suggestion. Nothing has been sent yet.</p></div><div class="review-actions"><button id="cancel-import" class="secondary-button">Cancel</button><button id="confirm-upload" class="primary-button"><svg><use href="#i-check"/></svg>Confirm and Upload</button></div></div>
+        <div id="review-tools" class="review-tools panel"><button id="add-region" class="text-button">+ Add a missed item</button><button id="retry-detection" class="text-button">Retry automatic detection</button><span>Connected or overlapping? Use “Reselect” on its card and draw around one garment.</span></div>
         <div id="detected-grid" class="detected-grid"></div>
         <div class="review-footer"><button id="cancel-import-bottom" class="secondary-button">Cancel — send nothing</button><button id="confirm-upload-bottom" class="primary-button"><svg><use href="#i-check"/></svg>Confirm and Upload</button></div>
       </div>
@@ -101,7 +108,7 @@
           <label>Name<input id="reference-name" maxlength="100" placeholder="e.g. Relaxed autumn tailoring"></label>
           <div class="form-grid two"><label>Aesthetic<select id="reference-aesthetic"></select></label><label>Formality<select id="reference-formality"><option value="1">1 · Very casual</option><option value="2" selected>2 · Casual</option><option value="3">3 · Smart</option><option value="4">4 · Dressy</option><option value="5">5 · Formal</option></select></label><label>Silhouette<select id="reference-fit"><option>slim</option><option selected>regular</option><option>relaxed</option><option>oversized</option></select></label><label>Layering<select id="reference-layering"><option value="minimal">Minimal</option><option value="light" selected>Light / optional</option><option value="layered">Layered</option></select></label></div>
           <div><span class="field-label">Derived palette</span><div id="reference-palette" class="palette-row"><span class="muted">Choose a photograph first</span></div></div>
-          <label>Styling notes<textarea id="reference-notes" maxlength="400" rows="3" placeholder="e.g. bomber jacket, straight jeans, white sneakers"></textarea></label>
+          <label>Styling notes<textarea id="reference-notes" maxlength="400" rows="3" placeholder="e.g. cropped jacket, straight trousers, tonal leather accessories"></textarea></label>
           <button id="save-reference" class="primary-button" type="submit" disabled>Save and use reference</button>
           <p class="field-help">The analyser suggests palette, contrast and a starting aesthetic. Correct those suggestions so the recommendation system learns your intent, not just pixels.</p>
         </form>

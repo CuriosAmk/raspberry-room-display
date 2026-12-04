@@ -66,6 +66,14 @@ CREATE TABLE IF NOT EXISTS feedback (
     context TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS favorite_outfits (
+    id TEXT PRIMARY KEY,
+    item_ids TEXT NOT NULL,
+    item_key TEXT NOT NULL UNIQUE,
+    context TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_favorite_outfits_created ON favorite_outfits(created_at DESC);
 """
 
 DEFAULT_SETTINGS = {

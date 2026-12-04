@@ -4,6 +4,12 @@
 **Final command:** `python3 -m py_compile run.py wardrobe/*.py tests/*.py && node --check wardrobe/static/js/app.js && bash -n scripts/*.sh && pytest -q`  
 **Final result:** `17 passed in 20.69s`
 
+## Follow-up changes in the 4 December 2026 update
+
+The current project adds one-at-a-time recommendations with in-session duplicate avoidance, plus SQLite-backed favorite outfits. Regression tests for distinct sequential recommendations, favorite persistence, duplicate-save handling, removal, and cleanup when a source clothing item is deleted have been added to `tests/test_outfits.py`.
+
+These follow-up tests were **not executed in the packaging environment** because Flask/Werkzeug are not installed there and package downloads are unavailable. The modified Python files passed compilation, the JavaScript passed `node --check`, the SQLite schema/unique-favorite behavior was exercised directly, and the real recommendation function was smoke-tested with two distinct sequential results and exhaustion detection. The earlier `17 passed` result above applies to the 2 December baseline, not to the follow-up changes.
+
 ## Environment actually inspected and used
 
 - Debian GNU/Linux 13 (trixie), x86_64 VM; this was not Raspberry Pi hardware.

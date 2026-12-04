@@ -24,6 +24,8 @@ Touching/overlapping garments, very busy floors, hard shadows, and extremely low
 - First-run website password, Argon2id hashes, signed expiring sessions, CSRF tokens, login throttling, security headers, private-IP restrictions, and no default credentials.
 - Local multi-item floor modelling, connected-component separation, transparent PNG extraction, dominant palette/texture analysis, category suggestions, warning review, and manual region correction.
 - SQLite wardrobe with search, category filters, editing, deletion, transparent-image display, and persistent image files.
+- One-at-a-time outfit recommendations: each press gives a different highly ranked combination before the app starts a fresh round.
+- Persistent favourite outfits: press **I like this** to save a combination in the local SQLite database, revisit it in **Favorites**, or remove it later. Saving also counts as positive recommendation feedback.
 - Nine-factor outfit ranking, optional temperature, occasion selection, style references, feedback, explanations, and real-item flat-lay layouts.
 - No generated clothing, models of people, external tunnels, or required weather service.
 

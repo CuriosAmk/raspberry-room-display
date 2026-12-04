@@ -219,8 +219,8 @@
     if (ratio < .88 && bottomGap && extent > .28) {
       return { name: "Trousers", category: "trousers", layer: "bottom", confidence: .86, fit: ratio < .58 ? "slim" : "regular", cut: "standard" };
     }
-    if (ratio >= .88 && ratio < 1.5 && bottomGap && extent > .3) {
-      return { name: "Shorts", category: "shorts", layer: "bottom", confidence: .6, fit: "regular", cut: "standard" };
+    if (ratio < .82 && bottom > upper * 1.18 && !bottomGap) {
+      return { name: "Dress", category: "dress", layer: "dress", confidence: .67, fit: "regular", cut: "longline" };
     }
     if (areaRatio < .055 && ratio < .8 && extent > .45) {
       return { name: "Shoes", category: "shoes", layer: "shoes", confidence: .57, fit: "regular", cut: "standard" };
@@ -231,9 +231,9 @@
     if ((ratio > .56 && upper > middle * 1.04) || extent < .68) {
       const long = ch / h > .55 && ratio < .85;
       const hoodCue = widths[0] > 0 && widths[0] < .58 && widths[1] < .58 && widths[2] > widths[1] * 1.5;
-      if (frontOpening > .32 || long) return { name: "Jacket", category: "jacket", layer: "outer", confidence: frontOpening > .32 ? .7 : .54,
+      if (frontOpening > .32 || long) return { name: "Jacket", category: "outerwear", layer: "outer", confidence: frontOpening > .32 ? .7 : .54,
         fit: extent > .7 ? "relaxed" : "regular", cut: "longline" };
-      if (hoodCue) return { name: "Hoodie", category: "hoodie", layer: "mid", confidence: .73,
+      if (hoodCue) return { name: "Hoodie", category: "top", layer: "mid", confidence: .73,
         fit: extent > .7 ? "relaxed" : "regular", cut: "standard" };
       return { name: "Top", category: "top", layer: "base", confidence: .72,
         fit: extent > .7 ? "relaxed" : "regular", cut: "standard" };
@@ -387,11 +387,10 @@
     const connectedOutfit = separatedLegs && upperSleeves && narrowWaist && (component.maxY - component.minY) / h > .55;
     const warnings = [];
     if (touchesEdge) warnings.push("This region touches the photo edge. Confirm that the whole garment is visible.");
-    if (connectedOutfit) warnings.push("This looks like more than one garment (upper body and two legs). Use one photograph per garment, or Reselect around a single piece.");
-    else if (large) warnings.push("This is a large region. Check that only one garment is included; Reselect if needed.");
+    if (connectedOutfit) warnings.push("Possible connected outfit: upper-body and two-leg features share one region. Reselect each garment separately.");
+    else if (large) warnings.push("This is a large connected region. Check that overlapping garments have not merged; reselect one if needed.");
     if (suggestion.confidence < .55) warnings.push("Category is uncertain. Please choose it manually before uploading.");
-    const warmth = { top: 2, "t-shirt": 1, shirt: 2, polo: 2, sweater: 3, pullover: 3, hoodie: 3, trousers: 3, jeans: 3, chinos: 2,
-      shorts: 1, jacket: 4, coat: 5, outerwear: 4, shoes: 2, sneakers: 2, boots: 3, accessory: 1 }[suggestion.category] ?? 2;
+    const warmth = { top: 2, trousers: 3, skirt: 2, shorts: 1, dress: 2, outerwear: 4, shoes: 2, accessory: 1 }[suggestion.category];
     return {
       id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       image: output.toDataURL("image/png"), width: cw, height: ch,
@@ -399,7 +398,7 @@
       metadata: {
         name: suggestion.name, category: suggestion.category,
         colors: analysis.palette, primary_color: analysis.palette[0], pattern: analysis.pattern,
-        material: "unknown", style: analysis.style, formality: 2,
+        material: "unknown", style: analysis.style, formality: suggestion.category === "outerwear" ? 2 : 2,
         fit: suggestion.fit || analysis.fit, cut: suggestion.cut, warmth,
         seasons: ["spring", "summer", "autumn", "winter"], layer: suggestion.layer,
       }
@@ -419,7 +418,7 @@
     for (let p = 0, pixel = 0; p < data.length; p += 4, pixel++) {
       mask[pixel] = data[p + 3] > 20 && colourDistance(data[p], data[p + 1], data[p + 2], model.centers) > model.threshold ? 1 : 0;
     }
-    progress(.28, "Finding the garment…");
+    progress(.28, "Finding separate clothing regions…");
     await yieldUI();
     mask = morphology(mask, w, h, "dilate", 2);
     mask = morphology(mask, w, h, "erode", 2);
@@ -429,18 +428,13 @@
     const minimum = Math.max(80, w * h * MIN_COMPONENT_RATIO);
     let regions = found.components.filter(c => c.count >= minimum && c.maxX - c.minX >= 15 && c.maxY - c.minY >= 15);
     regions.sort((a, b) => b.count - a.count);
-    // One photograph = one garment. Anything else of notable size is reported, not imported.
-    let otherObjects = 0;
-    if (options.single && regions.length) {
-      otherObjects = regions.slice(1).filter(c => c.count >= regions[0].count * .15).length;
-      regions = [regions[0]];
-    }
+    if (options.single && regions.length) regions = [regions[0]];
     if (regions.length > 24) {
       const omitted = regions.length - 24;
       regions = regions.slice(0, 24);
       progress(.5, `Keeping the 24 clearest regions; ${omitted} tiny regions need manual selection.`);
     }
-    if (!regions.length) throw new Error("No garment was found. Increase sensitivity or improve the floor contrast, then try again.");
+    if (!regions.length) throw new Error("No separate garments were found. Increase sensitivity, improve floor contrast, or use Add a missed item after retrying.");
     const items = [];
     for (let i = 0; i < regions.length; i++) {
       progress(.4 + .5 * (i / regions.length), `Isolating item ${i + 1} of ${regions.length}…`);
@@ -448,18 +442,15 @@
       if (i % 2 === 0) await yieldUI();
     }
     items.sort((a, b) => a.metadata.name.localeCompare(b.metadata.name));
-    progress(1, "Local processing complete — review the item.");
-    return { items, otherObjects, model: { threshold: Math.round(model.threshold), background: model.centers.map(c => hex(...c)) } };
+    progress(1, "Local processing complete — review every item.");
+    return { items, model: { threshold: Math.round(model.threshold), background: model.centers.map(c => hex(...c)) } };
   }
 
   async function processPhoto(file, options = {}, progress = () => {}) {
     const source = await decodeFile(file);
     const canvas = canvasFromSource(source);
     if (source.close) source.close();
-    const result = await processCanvas(canvas, { ...options, single: true }, progress);
-    if (result.otherObjects > 0) {
-      result.items[0].warnings.push("More than one object was found in this photo. Only the largest was kept. Use one photograph per garment, or Reselect if the wrong one was chosen.");
-    }
+    const result = await processCanvas(canvas, options, progress);
     return { ...result, sourceCanvas: canvas, sourceName: file.name };
   }
 
@@ -468,7 +459,7 @@
     const crop = canvasFromSource(sourceCanvas, MAX_EDGE, region);
     const result = await processCanvas(crop, { ...options, single: true }, progress);
     // Reselecting is explicitly a single-garment correction, so its largest region is intentional.
-    result.items[0].warnings = result.items[0].warnings.filter(w => !w.includes("large region"));
+    result.items[0].warnings = result.items[0].warnings.filter(w => !w.includes("large connected"));
     return result.items[0];
   }
 

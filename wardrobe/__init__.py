@@ -20,12 +20,12 @@ from . import auth, db, outfits
 from .display import DisplayManager
 from .remote import RemoteServerManager
 
-CATEGORIES = set(outfits.CATEGORY_LAYERS)
-STYLES = {"casual", "smart", "formal", "streetwear", "sporty", "outdoor", "minimalist", "heritage", "classic", "workwear"}
-PATTERNS = {"solid", "subtle texture", "striped", "checked", "graphic", "colourblock", "patterned", "unknown"}
-MATERIALS = {"unknown", "cotton", "denim", "linen", "wool", "knit", "cashmere", "tweed", "leather", "suede", "flannel", "corduroy", "technical", "nylon", "polyester", "fleece", "canvas"}
+CATEGORIES = {"top", "trousers", "skirt", "shorts", "dress", "outerwear", "shoes", "accessory"}
+STYLES = {"casual", "smart", "formal", "streetwear", "sporty", "outdoor", "minimalist", "heritage", "bohemian", "elegant"}
+PATTERNS = {"solid", "subtle texture", "striped", "checked", "floral", "graphic", "colourblock", "patterned", "unknown"}
+MATERIALS = {"unknown", "cotton", "denim", "linen", "wool", "knit", "cashmere", "tweed", "leather", "suede", "silk", "satin", "technical", "nylon", "polyester", "fleece", "canvas"}
 FITS = {"slim", "regular", "relaxed", "oversized"}
-LAYERS = {"base", "mid", "outer", "bottom", "shoes", "accessory"}
+LAYERS = {"base", "mid", "outer", "bottom", "dress", "shoes", "accessory"}
 SEASONS = {"spring", "summer", "autumn", "winter"}
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -41,7 +41,8 @@ def validate_metadata(raw: dict, category: str | None = None) -> dict:
         raise ValueError("Unknown clothing category")
     layer = clean_text(raw.get("layer", ""), "", 20).lower()
     if not layer:
-        layer = outfits.CATEGORY_LAYERS.get(category, "base")
+        layer = {"trousers": "bottom", "skirt": "bottom", "shorts": "bottom", "dress": "dress",
+                 "shoes": "shoes", "accessory": "accessory", "outerwear": "outer"}.get(category, "base")
     if layer not in LAYERS:
         raise ValueError("Unknown layer role")
     style = clean_text(raw.get("style", "casual"), "casual", 30).lower()
@@ -296,6 +297,9 @@ def create_app(test_config=None):
         if not row:
             return jsonify(error="Item not found"), 404
         with connection:
+            for favorite in connection.execute("SELECT id,item_ids FROM favorite_outfits").fetchall():
+                if item_id in json.loads(favorite["item_ids"]):
+                    connection.execute("DELETE FROM favorite_outfits WHERE id=?", (favorite["id"],))
             connection.execute("DELETE FROM items WHERE id=?", (item_id,))
         (Path(app.config["IMAGE_DIR"]) / row["image"]).unlink(missing_ok=True)
         return jsonify(ok=True)
@@ -423,15 +427,116 @@ def create_app(test_config=None):
     def recommend_outfits():
         data = request.get_json(silent=True) or {}
         occasion = data.get("occasion", db.get_setting("occasion"))
-        if occasion not in outfits.OCCASION_FORMALITY:
+        if not isinstance(occasion, str) or occasion not in outfits.OCCASION_FORMALITY:
             return jsonify(error="Unknown occasion"), 400
         temperature = data.get("temperature", db.get_setting("temperature"))
         try:
             temperature = None if temperature in (None, "") else float(temperature)
         except (TypeError, ValueError):
             return jsonify(error="Temperature must be a number or blank"), 400
-        result = outfits.recommend(db.get_db(), occasion, temperature, data.get("reference_id"))
+        excluded = data.get("exclude_item_sets", [])
+        if not isinstance(excluded, list) or len(excluded) > 250:
+            return jsonify(error="Recommendation history is invalid; please try again"), 400
+        if any(not isinstance(item_set, list) or not item_set or len(item_set) > 12
+               or any(not isinstance(item_id, str) or not item_id or len(item_id) > 64 for item_id in item_set)
+               for item_set in excluded):
+            return jsonify(error="Recommendation history is invalid; please try again"), 400
+        result = outfits.recommend(
+            db.get_db(), occasion, temperature, data.get("reference_id"),
+            limit=1, exclude_item_sets=excluded,
+        )
         return jsonify(result)
+
+    @app.get("/api/outfits/favorites")
+    @auth.require_access
+    def list_favorite_outfits():
+        connection = db.get_db()
+        favorites = []
+        for favorite in connection.execute(
+            "SELECT * FROM favorite_outfits ORDER BY created_at DESC"
+        ).fetchall():
+            item_ids = json.loads(favorite["item_ids"])
+            if not isinstance(item_ids, list) or not item_ids:
+                connection.execute("DELETE FROM favorite_outfits WHERE id=?", (favorite["id"],))
+                continue
+            placeholders = ",".join("?" for _ in item_ids)
+            rows = connection.execute(
+                f"SELECT * FROM items WHERE id IN ({placeholders})", item_ids
+            ).fetchall()
+            by_id = {row["id"]: db.row_item(row) for row in rows}
+            if len(by_id) != len(set(item_ids)):
+                connection.execute("DELETE FROM favorite_outfits WHERE id=?", (favorite["id"],))
+                continue
+            items = [by_id[item_id] for item_id in item_ids]
+            context = json.loads(favorite["context"])
+            favorites.append({
+                "id": favorite["id"],
+                "items": items,
+                "item_ids": item_ids,
+                "layout": outfits.layout_outfit(items),
+                "occasion": context.get("occasion", "casual"),
+                "created_at": favorite["created_at"],
+            })
+        connection.commit()
+        return jsonify(favorites=favorites, count=len(favorites))
+
+    @app.post("/api/outfits/favorites")
+    @auth.require_access
+    def save_favorite_outfit():
+        data = request.get_json(silent=True) or {}
+        ids = data.get("item_ids")
+        context = data.get("context", {})
+        if (not isinstance(ids, list) or not 1 <= len(ids) <= 12
+                or any(not isinstance(item_id, str) or not item_id or len(item_id) > 64 for item_id in ids)
+                or len(set(ids)) != len(ids)):
+            return jsonify(error="Save an outfit containing valid wardrobe items"), 400
+        if not isinstance(context, dict):
+            return jsonify(error="Outfit details are invalid"), 400
+        occasion = context.get("occasion", "casual")
+        if not isinstance(occasion, str) or occasion not in outfits.OCCASION_FORMALITY:
+            return jsonify(error="Unknown occasion"), 400
+        temperature = context.get("temperature")
+        if temperature not in (None, ""):
+            try:
+                temperature = float(temperature)
+            except (TypeError, ValueError):
+                return jsonify(error="Temperature must be a number or blank"), 400
+        context = {"occasion": occasion, "temperature": temperature,
+                   "reference_id": clean_text(context.get("reference_id"), "", 64) or None}
+        connection = db.get_db()
+        placeholders = ",".join("?" for _ in ids)
+        count = connection.execute(
+            f"SELECT COUNT(*) AS n FROM items WHERE id IN ({placeholders})", ids
+        ).fetchone()["n"]
+        if count != len(ids):
+            return jsonify(error="This outfit includes a clothing item that is no longer in your wardrobe"), 400
+        item_key = json.dumps(sorted(ids), separators=(",", ":"))
+        favorite_id = uuid.uuid4().hex
+        now = db.utcnow()
+        with connection:
+            inserted = connection.execute(
+                "INSERT OR IGNORE INTO favorite_outfits(id,item_ids,item_key,context,created_at) VALUES(?,?,?,?,?)",
+                (favorite_id, json.dumps(ids), item_key, json.dumps(context), now),
+            ).rowcount == 1
+            if inserted:
+                connection.execute(
+                    "INSERT INTO feedback(item_ids,rating,context,created_at) VALUES(?,?,?,?)",
+                    (json.dumps(ids), 1, json.dumps(context), now),
+                )
+        saved = connection.execute(
+            "SELECT id FROM favorite_outfits WHERE item_key=?", (item_key,)
+        ).fetchone()
+        return jsonify(ok=True, already_saved=not inserted, favorite_id=saved["id"]), 201 if inserted else 200
+
+    @app.delete("/api/outfits/favorites/<favorite_id>")
+    @auth.require_access
+    def delete_favorite_outfit(favorite_id):
+        connection = db.get_db()
+        with connection:
+            cursor = connection.execute("DELETE FROM favorite_outfits WHERE id=?", (favorite_id,))
+        if cursor.rowcount == 0:
+            return jsonify(error="Favorite outfit not found"), 404
+        return jsonify(ok=True)
 
     @app.post("/api/outfits/feedback")
     @auth.require_access

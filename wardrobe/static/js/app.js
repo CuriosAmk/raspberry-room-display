@@ -4,19 +4,16 @@
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const state = { local: true, csrf: "", setupRequired: false, settings: {}, items: [], references: [],
     detected: [], sourceCanvas: null, sourceFile: null, reference: null, currentView: "recommend", controlsTimer: null,
-    region: null, displayBlankTimer: null, nightDirty: false, clockBackgroundSaving: false };
-  const categoryLayers = { top: "base", "t-shirt": "base", shirt: "base", polo: "base", sweater: "mid", pullover: "mid", hoodie: "mid",
-    trousers: "bottom", jeans: "bottom", chinos: "bottom", shorts: "bottom", jacket: "outer", coat: "outer", outerwear: "outer",
-    shoes: "shoes", sneakers: "shoes", boots: "shoes", accessory: "accessory", watch: "accessory", belt: "accessory", cap: "accessory",
-    beanie: "accessory", scarf: "accessory" };
-  const categories = Object.keys(categoryLayers);
-  const styles = ["casual", "smart", "formal", "streetwear", "sporty", "outdoor", "minimalist", "heritage", "classic", "workwear"];
-  const patterns = ["solid", "subtle texture", "striped", "checked", "graphic", "colourblock", "patterned", "unknown"];
-  const materials = ["unknown", "cotton", "denim", "linen", "wool", "knit", "cashmere", "tweed", "leather", "suede", "flannel", "corduroy", "technical", "nylon", "polyester", "fleece", "canvas"];
+    region: null, displayBlankTimer: null, nightDirty: false, clockBackgroundSaving: false,
+    recommendationContext: "", seenOutfits: [] };
+  const categories = ["top", "trousers", "skirt", "shorts", "dress", "outerwear", "shoes", "accessory"];
+  const styles = ["casual", "smart", "formal", "streetwear", "sporty", "outdoor", "minimalist", "heritage", "bohemian", "elegant"];
+  const patterns = ["solid", "subtle texture", "striped", "checked", "floral", "graphic", "colourblock", "patterned", "unknown"];
+  const materials = ["unknown", "cotton", "denim", "linen", "wool", "knit", "cashmere", "tweed", "leather", "suede", "silk", "satin", "technical", "nylon", "polyester", "fleece", "canvas"];
   const fits = ["slim", "regular", "relaxed", "oversized"];
-  const layers = ["base", "mid", "outer", "bottom", "shoes", "accessory"];
+  const layers = ["base", "mid", "outer", "bottom", "dress", "shoes", "accessory"];
   const seasonList = ["spring", "summer", "autumn", "winter"];
-  const labels = { base: "Base top", mid: "Mid layer", outer: "Outer layer", bottom: "Bottom", shoes: "Shoes", accessory: "Accessory", "t-shirt": "T-shirt" };
+  const labels = { base: "Base top", mid: "Mid layer", outer: "Outer layer", bottom: "Bottom", dress: "Dress", shoes: "Shoes", accessory: "Accessory" };
   let toastTimer;
 
   const esc = value => String(value ?? "").replace(/[&<>'"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[c]));
@@ -84,6 +81,7 @@
     $$(".nav-button").forEach(el => el.classList.toggle("active", el.dataset.view === view));
     $("#wardrobe-screen").scrollTo({ top: 0, behavior: "instant" });
     if (view === "references") loadReferences().catch(e => toast(e.message, true));
+    if (view === "favorites") loadFavorites().catch(e => toast(e.message, true));
     if (view === "settings") refreshSettings().catch(e => toast(e.message, true));
   }
 
@@ -109,7 +107,7 @@
     $("#wardrobe-count").textContent = `${state.items.length} ${state.items.length === 1 ? "piece" : "pieces"}${$("#wardrobe-search").value || $("#category-filter").value ? " matching this view" : " in your collection"}`;
     const grid = $("#wardrobe-grid");
     if (!state.items.length) {
-      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">${icon("shirt")}</div><h2>${$("#wardrobe-search").value ? "No matching pieces" : "Your wardrobe is ready for its first piece"}</h2><p>${$("#wardrobe-search").value ? "Try another category or search term." : "Photograph one garment at a time, review the cut-out on your PC, then confirm the upload."}</p><button class="primary-button" data-go="import">${icon("plus")}Add clothing</button></div>`;
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">${icon("shirt")}</div><h2>${$("#wardrobe-search").value ? "No matching pieces" : "Your wardrobe is ready for its first piece"}</h2><p>${$("#wardrobe-search").value ? "Try another category or search term." : "Photograph several garments together, review the cut-outs on your PC, then confirm the upload."}</p><button class="primary-button" data-go="import">${icon("plus")}Add clothing</button></div>`;
       bindGoButtons(grid); return;
     }
     grid.innerHTML = state.items.map(item => `<button class="clothing-card" data-item-id="${item.id}" aria-label="Edit ${esc(item.name)}"><div class="clothing-image checkerboard"><img src="${item.image_url}" alt="${esc(item.name)}" loading="lazy"></div><div class="clothing-card-info"><h3>${esc(item.name)}</h3><p>${esc(item.style)} · ${esc(item.category)} · ${esc(item.fit)} fit</p><div class="mini-palette">${paletteHTML(item.colors)}</div></div></button>`).join("");
@@ -157,14 +155,14 @@
     const id = $("#edit-id").value, item = state.items.find(i => i.id === id); if (!item) return;
     const metadata = readFields($("#edit-fields"), item);
     if (!metadata.seasons.length) return toast("Choose at least one season.", true);
-    try { await api(`/api/items/${id}`, { method: "PUT", body: metadata }); $("#edit-modal").hidden = true; toast("Clothing details saved."); await loadItems(); }
+    try { await api(`/api/items/${id}`, { method: "PUT", body: metadata }); state.seenOutfits = []; $("#edit-modal").hidden = true; toast("Clothing details saved."); await loadItems(); }
     catch (e) { toast(e.message, true); }
   }
 
   async function deleteCurrentItem() {
     const id = $("#edit-id").value, item = state.items.find(i => i.id === id); if (!item) return;
     if (!confirm(`Delete “${item.name}” and its saved image? This cannot be undone.`)) return;
-    try { await api(`/api/items/${id}`, { method: "DELETE" }); $("#edit-modal").hidden = true; toast("Item deleted."); await loadItems(); }
+    try { await api(`/api/items/${id}`, { method: "DELETE" }); state.seenOutfits = []; $("#edit-modal").hidden = true; toast("Item deleted."); await loadItems(); }
     catch (e) { toast(e.message, true); }
   }
 
@@ -195,14 +193,14 @@
   function renderDetected() {
     const count = state.detected.length, warnings = state.detected.filter(i => i.warnings.length).length;
     $("#detection-summary").textContent = `${count} ${count === 1 ? "item" : "items"} ready for review`;
-    $("#detection-message").textContent = warnings ? `${warnings} ${warnings === 1 ? "item needs" : "items need"} a careful check. Nothing has been sent to the Pi.` : "Inspect the cut-out against your original and correct the suggestions; nothing has been sent to the Pi.";
+    $("#detection-message").textContent = warnings ? `${warnings} ${warnings === 1 ? "item needs" : "items need"} a careful check. Nothing has been sent to the Pi.` : "Inspect the cut-outs against your original. Add anything missed and correct suggestions; nothing has been sent to the Pi.";
     $("#detected-grid").innerHTML = state.detected.map((item, index) => `<article class="detected-card ${item.warnings.length ? "warning" : ""}" data-index="${index}"><div class="detected-preview checkerboard"><span class="detected-number">ITEM ${index + 1} · ${Math.round(item.confidence * 100)}% category suggestion</span><img src="${item.image}" alt="Isolated item ${index + 1} with transparent background">${item.warnings.length ? `<div class="detected-warning">${esc(item.warnings.join(" "))}</div>` : ""}</div><div class="detected-fields"><div class="detected-title-row"><input data-field="name" aria-label="Item name" value="${esc(item.metadata.name)}" maxlength="100"></div><div class="form-grid two"><label>Category<select data-field="category">${optionList(categories, item.metadata.category)}</select></label><label>Outfit role<select data-field="layer">${optionList(layers, item.metadata.layer)}</select></label><label>Style<select data-field="style">${optionList(styles, item.metadata.style)}</select></label><label>Material<select data-field="material">${optionList(materials, item.metadata.material)}</select></label><label>Pattern<select data-field="pattern">${optionList(patterns, item.metadata.pattern)}</select></label><label>Fit<select data-field="fit">${optionList(fits, item.metadata.fit)}</select></label><label>Formality<select data-field="formality">${[1,2,3,4,5].map(n => `<option value="${n}" ${item.metadata.formality === n ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>Warmth<select data-field="warmth">${[1,2,3,4,5].map(n => `<option value="${n}" ${item.metadata.warmth === n ? "selected" : ""}>${n}</option>`).join("")}</select></label></div><div class="detected-meta"><div class="mini-palette">${paletteHTML(item.metadata.colors)}</div><span>${item.width} × ${item.height} transparent PNG</span></div>${item.warnings.length ? `<label class="review-ack"><input type="checkbox" data-ack ${item.acknowledged ? "checked" : ""}> I inspected this region and corrected or accepted it</label>` : ""}<div class="detected-actions"><button class="text-button reselect" type="button">Reselect one garment</button><button class="text-button discard" type="button">Discard item</button></div></div></article>`).join("");
     $$(".detected-card").forEach(card => {
       const index = Number(card.dataset.index);
       $$("[data-field]", card).forEach(input => input.addEventListener("change", () => {
         const field = input.dataset.field; state.detected[index].metadata[field] = ["formality", "warmth"].includes(field) ? Number(input.value) : input.value;
         if (field === "category") {
-          const role = categoryLayers[input.value];
+          const role = { trousers: "bottom", skirt: "bottom", shorts: "bottom", dress: "dress", shoes: "shoes", accessory: "accessory", outerwear: "outer" }[input.value];
           if (role) { state.detected[index].metadata.layer = role; $("[data-field=layer]", card).value = role; }
         }
       }));
@@ -234,7 +232,7 @@
       // Only these two fields exist. state.sourceCanvas / state.sourceFile are never included.
       const items = state.detected.map(item => ({ image: item.image, metadata: item.metadata }));
       const result = await api("/api/items/batch", { method: "POST", body: { items } });
-      resetReview(true); toast(`${result.count} confirmed ${result.count === 1 ? "item" : "items"} saved on the Pi.`); switchView("wardrobe"); await loadItems();
+      state.seenOutfits = []; resetReview(true); toast(`${result.count} confirmed ${result.count === 1 ? "item" : "items"} saved on the Pi.`); switchView("wardrobe"); await loadItems();
     } catch (e) { toast(e.message, true); buttons.forEach(b => b.disabled = false); }
     finally { mask.remove(); }
   }
@@ -323,33 +321,112 @@
 
   async function recommend(event) {
     event.preventDefault();
-    const button = $("#recommend-form button"); button.disabled = true; button.textContent = "Considering combinations…";
+    const button = $("#recommend-form button"); button.disabled = true; button.textContent = "Finding a good combination…";
     try {
       const temperature = $("#temperature").value === "" ? null : Number($("#temperature").value);
-      const result = await api("/api/outfits/recommend", { method: "POST", body: { occasion: $("#occasion").value, temperature, reference_id: $("#recommend-reference").value || null } });
-      renderOutfits(result);
+      const request = {
+        occasion: $("#occasion").value,
+        temperature,
+        reference_id: $("#recommend-reference").value || state.references.find(reference => reference.active)?.id || null,
+      };
+      const contextKey = JSON.stringify([request.occasion, request.temperature, request.reference_id]);
+      if (state.recommendationContext !== contextKey) {
+        state.recommendationContext = contextKey;
+        state.seenOutfits = [];
+      }
+      const fetchRecommendation = () => api("/api/outfits/recommend", {
+        method: "POST",
+        body: { ...request, exclude_item_sets: state.seenOutfits },
+      });
+      let result = await fetchRecommendation();
+      if (!result.outfits.length && result.exhausted && state.seenOutfits.length) {
+        state.seenOutfits = [];
+        result = await fetchRecommendation();
+        if (result.outfits.length) toast("You have tried every combination. Starting a fresh round.");
+      }
+      const outfit = result.outfits[0];
+      if (outfit) state.seenOutfits.push(outfit.item_ids.slice().sort());
+      renderOutfit(result);
     } catch (e) { toast(e.message, true); }
     finally { button.disabled = false; button.innerHTML = `${icon("spark")}Recommend an outfit`; }
   }
 
-  function renderOutfits(result) {
-    const root = $("#outfit-results");
-    if (!result.outfits.length) { root.innerHTML = `<div class="empty-state"><h2>No complete outfit yet</h2><p>${esc(result.message)}</p><button class="primary-button" data-go="import">Add clothing</button></div>`; bindGoButtons(root); return; }
-    root.innerHTML = result.outfits.map((outfit, index) => {
-      const pieces = outfit.layout.map(layout => {
-        const item = outfit.items.find(i => i.id === layout.item_id);
-        const fit = Math.min(layout.w / layout.width, layout.h / layout.height), w = layout.width * fit, h = layout.height * fit;
-        const x = layout.x + (layout.w - w) / 2, y = layout.y + (layout.h - h) / 2;
-        return `<div class="outfit-piece" title="${esc(item.name)}" style="left:${x / 9}%;top:${y / 8.2}%;width:${w / 9}%;height:${h / 8.2}%;transform:rotate(${layout.angle}deg);z-index:${layout.role === "base" ? 2 : 3}"><img src="${item.image_url}" alt="${esc(item.name)}"></div>`;
-      }).join("");
-      const factorNames = { style: "Style", silhouette: "Silhouette", layering: "Layers", material: "Texture", formality: "Formality", pattern: "Pattern" };
-      const bars = Object.entries(factorNames).map(([key, label]) => `<div class="factor">${label}<div class="factor-track"><span style="width:${Math.round(outfit.factors[key] * 100)}%"></span></div></div>`).join("");
-      return `<article class="outfit-card"><div class="outfit-card-grid"><div class="outfit-board">${pieces}</div><div class="outfit-details"><span class="outfit-rank">${index === 0 ? "Best match" : `Alternative ${index + 1}`} · ${Math.round(outfit.score)}/100</span><h2>${index === 0 ? "A well-balanced combination" : "Another way to wear it"}</h2><p class="outfit-explanation">${esc(outfit.explanation)}</p><div class="outfit-items-list">${outfit.items.map(i => `<span class="outfit-item-chip">${esc(i.name)}</span>`).join("")}</div><div class="factor-bars">${bars}</div><div class="score-note">Ranked across nine factors. Colour contributes 8% and season/weather 6%; neither chooses the outfit alone.${outfit.reference_id ? " Your selected style reference was applied." : ""}</div><div class="feedback-buttons"><button class="secondary-button feedback" data-rating="1" data-ids="${outfit.item_ids.join(",")}">I like this</button><button class="secondary-button feedback" data-rating="-1" data-ids="${outfit.item_ids.join(",")}">Not for me</button></div></div></div></article>`;
+  function outfitCardHTML(outfit, favorite = false) {
+    const pieces = outfit.layout.map(layout => {
+      const item = outfit.items.find(i => i.id === layout.item_id);
+      if (!item) return "";
+      const fit = Math.min(layout.w / layout.width, layout.h / layout.height), w = layout.width * fit, h = layout.height * fit;
+      const x = layout.x + (layout.w - w) / 2, y = layout.y + (layout.h - h) / 2;
+      return `<div class="outfit-piece" title="${esc(item.name)}" style="left:${x / 9}%;top:${y / 8.2}%;width:${w / 9}%;height:${h / 8.2}%;transform:rotate(${layout.angle}deg);z-index:${layout.role === "base" ? 2 : 3}"><img src="${item.image_url}" alt="${esc(item.name)}"></div>`;
     }).join("");
+    const factorNames = { style: "Style", silhouette: "Silhouette", layering: "Layers", material: "Texture", formality: "Formality", pattern: "Pattern" };
+    const bars = outfit.factors ? Object.entries(factorNames).map(([key, label]) => `<div class="factor">${label}<div class="factor-track"><span style="width:${Math.round(outfit.factors[key] * 100)}%"></span></div></div>`).join("") : "";
+    const rank = favorite ? `Saved ${new Date(outfit.created_at).toLocaleDateString()}` : `One combination · ${Math.round(outfit.score)}/100`;
+    const heading = favorite ? "A combination you liked" : "A well-balanced combination";
+    const explanation = favorite ? `Saved for ${esc(title(outfit.occasion || "casual"))}. You can come back to this combination whenever you like.` : esc(outfit.explanation);
+    const scoreNote = favorite ? "This outfit is saved in your local wardrobe database." : `Ranked across nine factors. Colour contributes 8% and season/weather 6%; neither chooses the outfit alone.${outfit.reference_id ? " Your selected style reference was applied." : ""}`;
+    const actions = favorite
+      ? `<div class="favorite-card-actions"><span class="saved-label">${icon("check")}Saved to favorites</span><button class="danger-button remove-favorite" type="button" data-id="${outfit.id}">${icon("trash")}Remove</button></div>`
+      : `<div class="feedback-buttons"><button class="secondary-button save-favorite" type="button" data-ids="${outfit.item_ids.join(",")}">${icon("heart")}I like this</button><button class="secondary-button feedback" type="button" data-rating="-1" data-ids="${outfit.item_ids.join(",")}">Not for me</button></div>`;
+    return `<article class="outfit-card"><div class="outfit-card-grid"><div class="outfit-board">${pieces}</div><div class="outfit-details"><span class="outfit-rank">${rank}</span><h2>${heading}</h2><p class="outfit-explanation">${explanation}</p><div class="outfit-items-list">${outfit.items.map(item => `<span class="outfit-item-chip">${esc(item.name)}</span>`).join("")}</div>${bars ? `<div class="factor-bars">${bars}</div>` : ""}<div class="score-note">${scoreNote}</div>${actions}</div></div></article>`;
+  }
+
+  function renderOutfit(result) {
+    const root = $("#outfit-results");
+    const outfit = result.outfits[0];
+    if (!outfit) {
+      root.innerHTML = `<div class="empty-state"><h2>No complete outfit yet</h2><p>${esc(result.message || "Add more clothing to create a complete combination.")}</p><button class="primary-button" data-go="import">Add clothing</button></div>`;
+      bindGoButtons(root);
+      return;
+    }
+    root.innerHTML = outfitCardHTML(outfit);
+    bindOutfitActions(root);
+  }
+
+  function bindOutfitActions(root) {
+    $$(".save-favorite", root).forEach(button => button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        const temperature = $("#temperature").value === "" ? null : Number($("#temperature").value);
+        const result = await api("/api/outfits/favorites", {
+          method: "POST",
+          body: {
+            item_ids: button.dataset.ids.split(","),
+            context: { occasion: $("#occasion").value, temperature, reference_id: $("#recommend-reference").value || state.references.find(reference => reference.active)?.id || null },
+          },
+        });
+        button.classList.add("selected");
+        button.innerHTML = `${icon("check")}Saved to favorites`;
+        toast(result.already_saved ? "This outfit is already in your favorites." : "Outfit saved to favorites.");
+      } catch (e) { button.disabled = false; toast(e.message, true); }
+    }));
     $$(".feedback", root).forEach(button => button.addEventListener("click", async () => {
-      try { await api("/api/outfits/feedback", { method: "POST", body: { rating: Number(button.dataset.rating), item_ids: button.dataset.ids.split(","), context: { occasion: $("#occasion").value } } });
-        $$(".feedback", button.parentElement).forEach(b => b.classList.remove("selected")); button.classList.add("selected"); toast("Feedback saved; future personal scores will use it."); }
-      catch (e) { toast(e.message, true); }
+      button.disabled = true;
+      try {
+        await api("/api/outfits/feedback", { method: "POST", body: { rating: Number(button.dataset.rating), item_ids: button.dataset.ids.split(","), context: { occasion: $("#occasion").value } } });
+        button.classList.add("selected");
+        toast("Feedback saved; future recommendations will take it into account.");
+      } catch (e) { toast(e.message, true); }
+      finally { button.disabled = false; }
+    }));
+  }
+
+  async function loadFavorites() {
+    const root = $("#favorite-outfits");
+    const data = await api("/api/outfits/favorites");
+    if (!data.favorites.length) {
+      root.innerHTML = `<div class="empty-state"><div class="empty-icon">${icon("heart")}</div><h2>No favorite outfits yet</h2><p>When a recommendation feels right, press “I like this” to keep the combination here.</p><button class="secondary-button" data-go="recommend">Find an outfit</button></div>`;
+      bindGoButtons(root);
+      return;
+    }
+    root.innerHTML = data.favorites.map(outfit => outfitCardHTML(outfit, true)).join("");
+    $$(".remove-favorite", root).forEach(button => button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        await api(`/api/outfits/favorites/${button.dataset.id}`, { method: "DELETE" });
+        await loadFavorites();
+        toast("Removed from favorites.");
+      } catch (e) { button.disabled = false; toast(e.message, true); }
     }));
   }
 
@@ -462,7 +539,7 @@
     $("#retry-detection").addEventListener("click", () => processSelectedPhoto());
     $("#cancel-import").addEventListener("click", cancelImport); $("#cancel-import-bottom").addEventListener("click", cancelImport);
     $("#confirm-upload").addEventListener("click", confirmImport); $("#confirm-upload-bottom").addEventListener("click", confirmImport);
-    $("#cancel-region").addEventListener("click", () => { state.region = null; $("#region-modal").hidden = true; });
+    $("#add-region").addEventListener("click", () => openRegionSelector(null)); $("#cancel-region").addEventListener("click", () => { state.region = null; $("#region-modal").hidden = true; });
     const canvas = $("#region-canvas");
     canvas.addEventListener("pointerdown", event => { if (!state.region) return; canvas.setPointerCapture(event.pointerId); state.region.start = regionPoint(event); state.region.current = state.region.start; state.region.drawing = true; drawRegion(); });
     canvas.addEventListener("pointermove", event => { if (state.region?.drawing) { state.region.current = regionPoint(event); drawRegion(); } });

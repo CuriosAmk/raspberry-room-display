@@ -95,3 +95,65 @@ def test_hoodie_can_be_main_top_without_duplication(client, csrf):
     assert result["outfits"]
     ids = result["outfits"][0]["item_ids"]
     assert hoodie["id"] in ids and len(ids) == len(set(ids))
+
+
+def test_recommendation_returns_one_unseen_combination_per_request(client, csrf):
+    add_item(client, csrf, "White tee", "top")
+    add_item(client, csrf, "Black trousers", "trousers")
+    add_item(client, csrf, "Blue jeans", "trousers")
+
+    first = client.post("/api/outfits/recommend", json={"occasion": "casual"}, headers=csrf).get_json()
+    assert len(first["outfits"]) == 1
+    first_ids = first["outfits"][0]["item_ids"]
+
+    second = client.post("/api/outfits/recommend", json={
+        "occasion": "casual", "exclude_item_sets": [first_ids],
+    }, headers=csrf).get_json()
+    assert len(second["outfits"]) == 1
+    second_ids = second["outfits"][0]["item_ids"]
+    assert set(first_ids) != set(second_ids)
+
+    exhausted = client.post("/api/outfits/recommend", json={
+        "occasion": "casual", "exclude_item_sets": [first_ids, second_ids],
+    }, headers=csrf).get_json()
+    assert exhausted["outfits"] == []
+    assert exhausted["exhausted"] is True
+
+
+def test_favorite_outfits_are_saved_listed_and_removed_with_source_items(client, csrf):
+    top = add_item(client, csrf, "Favourite tee", "top")
+    bottom = add_item(client, csrf, "Favourite trousers", "trousers")
+    payload = {
+        "item_ids": [top["id"], bottom["id"]],
+        "context": {"occasion": "smart", "temperature": 16},
+    }
+
+    saved = client.post("/api/outfits/favorites", json=payload, headers=csrf)
+    assert saved.status_code == 201
+    assert saved.get_json()["already_saved"] is False
+    favorite_id = saved.get_json()["favorite_id"]
+
+    duplicate = client.post("/api/outfits/favorites", json={
+        **payload, "item_ids": list(reversed(payload["item_ids"])),
+    }, headers=csrf)
+    assert duplicate.status_code == 200
+    assert duplicate.get_json()["already_saved"] is True
+    assert duplicate.get_json()["favorite_id"] == favorite_id
+
+    result = client.get("/api/outfits/favorites").get_json()
+    assert result["count"] == 1
+    assert result["favorites"][0]["id"] == favorite_id
+    assert {item["id"] for item in result["favorites"][0]["items"]} == {top["id"], bottom["id"]}
+
+    with client.application.app_context():
+        from wardrobe.db import get_db
+        assert get_db().execute("SELECT COUNT(*) AS n FROM feedback WHERE rating=1").fetchone()["n"] == 1
+
+    removed = client.delete(f"/api/outfits/favorites/{favorite_id}", headers=csrf)
+    assert removed.status_code == 200
+    assert client.get("/api/outfits/favorites").get_json()["count"] == 0
+
+    client.post("/api/outfits/favorites", json=payload, headers=csrf)
+    deleted_item = client.delete(f"/api/items/{top['id']}", headers=csrf)
+    assert deleted_item.status_code == 200
+    assert client.get("/api/outfits/favorites").get_json()["count"] == 0
