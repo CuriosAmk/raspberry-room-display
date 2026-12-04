@@ -16,6 +16,8 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "multi-clothes.jpg"
 REFERENCE = ROOT / "tests" / "fixtures" / "style-reference.jpg"
+SINGLE_TSHIRT = ROOT / "tests" / "fixtures" / "single-tshirt.jpg"
+SINGLE_JEANS = ROOT / "tests" / "fixtures" / "single-jeans.jpg"
 ARTIFACTS = ROOT / "tests" / "artifacts"
 
 
@@ -144,7 +146,30 @@ def test_complete_browser_workflow(tmp_path):
             # Actual recommendation board uses stored images and exposes several factors.
             page.locator(".nav-button[data-view=recommend]").click(); page.locator("#temperature").fill("12")
             page.locator("#recommend-form button").click()
-            page.locator(".outfit-card").nth(2).wait_for(timeout=120000)
+            page.locator(".outfit-card").first.wait_for(timeout=120000)
+            assert page.locator(".outfit-card").count() == 1
+            # Both reactions are reversible. A like creates a favorite; clicking
+            # the selected action again clears it. Dislike can be toggled too.
+            with page.expect_response(lambda r: r.url.endswith("/api/outfits/feedback") and r.request.method == "POST") as like_response:
+                page.locator(".outfit-card .feedback[data-rating='1']").click()
+            assert like_response.value.json()["rating"] == 1
+            assert page.locator(".outfit-card .feedback[data-rating='1']").get_attribute("aria-pressed") == "true"
+            with page.expect_response(lambda r: r.url.endswith("/api/outfits/favorites") and r.request.method == "GET"):
+                page.locator(".nav-button[data-view=favorites]").click()
+            assert page.locator("#favorite-outfits .outfit-card").count() == 1
+            # Switching sections preserves the currently displayed recommendation;
+            # use that same combination to verify the Like toggle truly clears it.
+            page.locator(".nav-button[data-view=recommend]").click()
+            with page.expect_response(lambda r: r.url.endswith("/api/outfits/feedback") and r.request.method == "POST") as clear_like:
+                page.locator(".outfit-card .feedback[data-rating='1']").click()
+            assert clear_like.value.json()["rating"] == 0
+            assert page.locator(".outfit-card .feedback[data-rating='1']").get_attribute("aria-pressed") == "false"
+            with page.expect_response(lambda r: r.url.endswith("/api/outfits/feedback") and r.request.method == "POST") as dislike_response:
+                page.locator(".outfit-card .feedback[data-rating='-1']").click()
+            assert dislike_response.value.json()["rating"] == -1
+            with page.expect_response(lambda r: r.url.endswith("/api/outfits/feedback") and r.request.method == "POST") as clear_dislike:
+                page.locator(".outfit-card .feedback[data-rating='-1']").click()
+            assert clear_dislike.value.json()["rating"] == 0
             stored_urls = {item["image_url"] for item in requests.get(server.url + "/api/items").json()["items"]}
             for src in page.locator(".outfit-card:first-child .outfit-piece img").evaluate_all("es=>es.map(e=>new URL(e.src).pathname)"):
                 assert src in stored_urls
@@ -286,6 +311,43 @@ def test_real_photos_expose_uncertainty_and_cancel_safely(tmp_path):
             # only two regions are found and the user must add/correct the rest.
             assert page.locator(".detected-card").count() == 2
             assert page.locator("[data-ack]").count() >= 1
+            assert len(batches) == 0
+            page.locator("#cancel-import").click(); page.wait_for_timeout(200)
+            assert requests.get(server.url + "/api/items").json()["count"] == 0
+            browser.close()
+    finally:
+        server.stop()
+    assert "Traceback" not in log.read_text()
+
+
+
+def test_multiple_single_garment_photos_are_processed_independently(tmp_path):
+    """Selecting separate garment photos together creates separate review items."""
+    if not SINGLE_TSHIRT.exists() or not SINGLE_JEANS.exists():
+        subprocess.run([sys.executable, "tests/make_fixtures.py"], cwd=ROOT, check=True)
+    log = ARTIFACTS / "multiple-photo-server.log"
+    ARTIFACTS.mkdir(exist_ok=True)
+    log.write_text("")
+    server = Server(tmp_path / "multiple-photo-data", log)
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1280, "height": 800})
+            batches = []
+            page.on("request", lambda request: batches.append(request) if request.url.endswith("/api/items/batch") else None)
+            page.goto(server.url, wait_until="networkidle")
+            page.locator("#open-wardrobe").click(); page.wait_for_timeout(250)
+            page.locator(".nav-button[data-view=import]").click(); page.wait_for_timeout(250)
+            assert page.locator("#photo-input").get_attribute("multiple") is not None
+            page.locator("#photo-input").set_input_files([str(SINGLE_TSHIRT), str(SINGLE_JEANS)])
+            page.locator("#import-review").wait_for(state="visible", timeout=120000)
+            assert page.locator("#source-photo-select option").count() == 2
+            source_names = page.locator(".detected-number").all_text_contents()
+            assert any("single-tshirt.jpg" in name for name in source_names), source_names
+            assert any("single-jeans.jpg" in name for name in source_names), source_names
+            # The review holds separate garments from both source images and does
+            # not send the originals or cut-outs until the user confirms.
+            assert page.locator(".detected-card").count() >= 2
             assert len(batches) == 0
             page.locator("#cancel-import").click(); page.wait_for_timeout(200)
             assert requests.get(server.url + "/api/items").json()["count"] == 0

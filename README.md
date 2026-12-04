@@ -26,6 +26,7 @@ Touching/overlapping garments, very busy floors, hard shadows, and extremely low
 - SQLite wardrobe with search, category filters, editing, deletion, transparent-image display, and persistent image files.
 - One-at-a-time outfit recommendations: each press gives a different highly ranked combination before the app starts a fresh round.
 - Persistent favourite outfits: press **I like this** to save a combination in the local SQLite database, revisit it in **Favorites**, or remove it later. Saving also counts as positive recommendation feedback.
+- Reversible feedback: **I like this** and **Not for me** are mutually exclusive toggles. Pressing the selected action again clears the rating; a cleared like is removed from Favorites. Removing a favorite also clears its positive feedback.
 - Nine-factor outfit ranking, optional temperature, occasion selection, style references, feedback, explanations, and real-item flat-lay layouts.
 - No generated clothing, models of people, external tunnels, or required weather service.
 
@@ -278,14 +279,14 @@ Physical backlight behaviour, DPMS wake-up, Wayland compatibility, and touch-aft
 
 Everything before confirmation runs in the **main PC browser** in `processor.js`, using Canvas, typed arrays, and local JavaScript. There are no external scripts, model downloads, remote APIs, or PC helper processes. The Pi does not run OpenCV, rembg, ONNX, Torch, or any recognition model.
 
-1. `createImageBitmap` decodes the selected JPEG/PNG/WebP locally.
+1. `createImageBitmap` decodes each selected JPEG/PNG/WebP locally. The file picker accepts up to 16 photos at once, and the browser processes them one by one so each source retains its own canvas for later corrections. A single photo may also contain several garments.
 2. Border pixels build a robust floor model with colour clusters and a global constraint.
 3. Foreground masks undergo small morphology operations and connected-component detection; separate garments become separate regions.
 4. Each region is cropped and emitted as an antialiased transparent PNG.
 5. Colour clustering estimates dominant colours. Edge/colour variation estimates solid/texture/pattern cues.
 6. Row-width profiles, leg gaps, extent, aspect ratio, hood geometry, and front-opening cues suggest a category/role and fit. Confidence is visible.
 7. The user inspects every item, corrects attributes, discards mistakes, or draws a region around one missed/connected garment.
-8. Warned regions require an inspection acknowledgement. **Confirm and Upload** then sends only `{image, metadata}` entries.
+8. Warned regions require an inspection acknowledgement. **Confirm and Upload** then sends only `{image, metadata}` entries. Up to 24 reviewed clothing pieces are saved per batch; larger reviews should be split across imports.
 
 The source `File` and source canvas stay in browser memory. The batch API rejects original-photo/unexpected fields. On the Pi, Pillow decodes and validates the confirmed image, requires real alpha transparency, checks dimensions before pixel decoding, writes a UUID-named PNG, and commits metadata to SQLite. Cancelling makes no batch request and stores nothing.
 
@@ -302,7 +303,7 @@ A heavily patterned bedspread/floor or touching garments is not a reliable autom
 
 ## Outfit recommendation logic
 
-The recommender enumerates only stored wardrobe items: a dress or top+bottom base, optional mid/outer layers, the best stored shoes when available, and a ranked optional accessory. A mid layer such as a hoodie can serve as the main top if no base top exists. Duplicate item IDs are forbidden.
+The recommender enumerates only stored wardrobe items: a dress or top+bottom base (including skirts), optional mid/outer layers, the best stored shoes when available, and an optional accessory. A mid layer such as a hoodie can serve as the main top if no base top exists. Dresses are complete bases and are not paired with a separate bottom. Duplicate item IDs are forbidden.
 
 Each candidate receives nine normalised factor scores:
 
@@ -320,7 +321,7 @@ Each candidate receives nine normalised factor scores:
 
 Colour and weather therefore cannot dominate. Layer construction does not give temperature a second vote. Material `unknown` receives a neutral-cautious score rather than an invented fabric prediction.
 
-Large searches are bounded: base candidates are pre-ranked, layer/shoe choices are capped, and accessories are scored only for the best 60 cores. In the VM, a 54-item benchmark produced three outfits in **0.458 seconds**; this is not a Pi 3 timing guarantee.
+Large searches are bounded: each clothing role retains a broad candidate pool, base candidates are pre-ranked, layer/shoe choices are capped, and accessories are scored over the strongest 420 core candidates. Each request returns one highest-ranked combination that has not already been shown in the current recommendation round. The browser remembers shown combinations for the current page session and starts a fresh round when its candidate pool is exhausted. A VM benchmark from the earlier three-result implementation is not a Raspberry Pi 3 timing guarantee.
 
 Style references are analysed locally for palette, contrast, texture, foreground proportions, possible layering, and an editable starting aesthetic/formality. Correct these suggestions before saving. References never become wardrobe items. The selected reference changes the personal affinity score; an occasion still matters, so a streetwear reference is not expected to override a formal request.
 
@@ -423,3 +424,11 @@ Create a new password in local Settings. This does not change the Linux password
 ## Photograph and fixture credits
 
 The clock background is Alice Donovan Rouse’s CC0 “Mountain sunrise”, bundled locally with attribution in `wardrobe/static/assets/LICENSE.txt`. Real test-photo credits and licences are in `tests/fixtures/LICENSES.txt`. Test garments are never seeded into the production wardrobe.
+
+
+## Wardrobe and outfit updates
+
+- Clothing categories include individual pieces such as T-shirts, shirts, polos, sweaters, hoodies, jeans, chinos, cargo trousers, joggers, skirts, dresses, blazers, jackets, sneakers, boots, loafers, and accessories. Existing category values remain valid.
+- Outfit recommendations can combine tops with trousers, jeans, shorts, or skirts, and can recommend dresses as complete outfits with suitable layers, shoes, and accessories. Each press returns one unseen combination until the available set has been explored.
+- The Add clothes screen accepts up to 16 photographs at once. Each photo is processed independently in the browser, so several single-garment photos can be reviewed and confirmed together. A single flat-lay containing multiple garments is still supported.
+- “I like this” and “Not for me” are toggleable. Selecting “I like this” adds the combination to Favorites; pressing it again clears the selection and removes that favorite. “Not for me” can also be selected or cleared.

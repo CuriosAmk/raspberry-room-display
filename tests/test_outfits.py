@@ -85,7 +85,7 @@ def test_incomplete_wardrobe_has_useful_message(client, csrf, app):
     add_item(client, csrf, "Only a top", "top")
     response = client.post("/api/outfits/recommend", json={"occasion": "casual", "temperature": None}, headers=csrf)
     data = response.get_json()
-    assert data["outfits"] == [] and "at least one top" in data["message"]
+    assert data["outfits"] == [] and "Add a top" in data["message"]
 
 
 def test_hoodie_can_be_main_top_without_duplication(client, csrf):
@@ -157,3 +157,103 @@ def test_favorite_outfits_are_saved_listed_and_removed_with_source_items(client,
     deleted_item = client.delete(f"/api/items/{top['id']}", headers=csrf)
     assert deleted_item.status_code == 200
     assert client.get("/api/outfits/favorites").get_json()["count"] == 0
+
+
+
+def test_skirts_and_dresses_are_supported_as_complete_outfit_bases(client, csrf, app):
+    add_item(client, csrf, "White shirt", "shirt", layer="base")
+    skirt = add_item(client, csrf, "Pleated skirt", "skirt", layer="bottom")
+    dress = add_item(client, csrf, "Black dress", "dress", layer="dress", formality=3)
+
+    with app.app_context():
+        from wardrobe.db import get_db
+        result = outfits.recommend(get_db(), "smart", 18, limit=100, now=datetime(2026, 10, 1))
+    item_sets = [set(outfit["item_ids"]) for outfit in result["outfits"]]
+    assert any(skirt["id"] in ids for ids in item_sets)
+    assert any(dress["id"] in ids for ids in item_sets)
+    # A dress is a complete base and is never paired with a separate bottom.
+    dress_outfit = next(outfit for outfit in result["outfits"] if dress["id"] in outfit["item_ids"])
+    assert not any(item["id"] == skirt["id"] for item in dress_outfit["items"])
+
+
+def test_extended_wardrobe_vocabulary_is_accepted(client, csrf):
+    pieces = [
+        ("Corduroy overshirt", "overshirt", "outer"),
+        ("Cargo trousers", "cargo trousers", "bottom"),
+        ("Running sneakers", "sneakers", "shoes"),
+        ("Knit cardigan", "cardigan", "mid"),
+        ("Canvas bag", "bag", "accessory"),
+    ]
+    for name, category, layer in pieces:
+        saved = add_item(client, csrf, name, category, layer=layer,
+                         style="quiet luxury", material="corduroy", pattern="herringbone")
+        assert saved["category"] == category
+        assert saved["layer"] == layer
+        assert saved["style"] == "quiet luxury"
+        assert saved["material"] == "corduroy"
+        assert saved["pattern"] == "herringbone"
+
+
+def test_positive_and_negative_feedback_can_each_be_toggled_off(client, csrf, app):
+    top = add_item(client, csrf, "Toggle tee", "t-shirt", layer="base")
+    bottom = add_item(client, csrf, "Toggle jeans", "jeans", layer="bottom")
+    item_ids = [top["id"], bottom["id"]]
+    context = {"occasion": "casual", "temperature": 18}
+
+    liked = client.post("/api/outfits/feedback", json={
+        "rating": 1, "item_ids": item_ids, "context": context,
+    }, headers=csrf)
+    assert liked.status_code == 200 and liked.get_json()["is_favorite"] is True
+    favorites = client.get("/api/outfits/favorites").get_json()
+    assert favorites["count"] == 1
+
+    cleared_like = client.post("/api/outfits/feedback", json={
+        "rating": 0, "item_ids": item_ids, "context": context,
+    }, headers=csrf)
+    assert cleared_like.status_code == 200 and cleared_like.get_json()["rating"] == 0
+    assert client.get("/api/outfits/favorites").get_json()["count"] == 0
+
+    disliked = client.post("/api/outfits/feedback", json={
+        "rating": -1, "item_ids": item_ids, "context": context,
+    }, headers=csrf)
+    assert disliked.status_code == 200 and disliked.get_json()["rating"] == -1
+    cleared_dislike = client.post("/api/outfits/feedback", json={
+        "rating": 0, "item_ids": item_ids, "context": context,
+    }, headers=csrf)
+    assert cleared_dislike.status_code == 200 and cleared_dislike.get_json()["rating"] == 0
+
+    with app.app_context():
+        from wardrobe.db import get_db
+        assert get_db().execute("SELECT COUNT(*) AS n FROM feedback").fetchone()["n"] == 0
+        assert get_db().execute("SELECT COUNT(*) AS n FROM favorite_outfits").fetchone()["n"] == 0
+
+
+def test_removing_favorite_clears_its_positive_feedback(client, csrf, app):
+    top = add_item(client, csrf, "Saved tee", "top")
+    bottom = add_item(client, csrf, "Saved trousers", "trousers")
+    response = client.post("/api/outfits/feedback", json={
+        "rating": 1, "item_ids": [top["id"], bottom["id"]],
+        "context": {"occasion": "casual", "temperature": None},
+    }, headers=csrf)
+    assert response.status_code == 200
+    favorite = client.get("/api/outfits/favorites").get_json()["favorites"][0]
+    removed = client.delete(f"/api/outfits/favorites/{favorite['id']}", headers=csrf)
+    assert removed.status_code == 200
+    with app.app_context():
+        from wardrobe.db import get_db
+        assert get_db().execute("SELECT COUNT(*) AS n FROM feedback WHERE rating=1").fetchone()["n"] == 0
+
+
+def test_multiple_clothing_pieces_can_be_confirmed_in_one_batch(client, csrf):
+    entries = [
+        {"image": png_data((210, 210, 210, 255)), "metadata": metadata("Everyday tee", "t-shirt", layer="base")},
+        {"image": png_data((35, 40, 45, 255)), "metadata": metadata("Straight jeans", "jeans", layer="bottom")},
+        {"image": png_data((70, 90, 110, 255)), "metadata": metadata("Leather loafers", "loafers", layer="shoes")},
+    ]
+    response = client.post("/api/items/batch", json={"items": entries}, headers=csrf)
+    assert response.status_code == 201, response.get_json()
+    assert response.get_json()["count"] == 3
+    items = client.get("/api/items").get_json()["items"]
+    assert {item["name"] for item in items} == {"Everyday tee", "Straight jeans", "Leather loafers"}
+    assert client.get("/api/items?category=jeans").get_json()["count"] == 1
+    assert client.get("/api/items?category=loafers").get_json()["count"] == 1

@@ -6,9 +6,17 @@
 
 ## Follow-up changes in the 4 December 2026 update
 
-The current project adds one-at-a-time recommendations with in-session duplicate avoidance, plus SQLite-backed favorite outfits. Regression tests for distinct sequential recommendations, favorite persistence, duplicate-save handling, removal, and cleanup when a source clothing item is deleted have been added to `tests/test_outfits.py`.
+The 4 December update retains the supplied nine-factor outfit-ranking implementation and broadens its wardrobe vocabulary. T-shirts, shirts, polos, tank tops, knitwear, jeans, chinos, cargo trousers, joggers, shorts, skirts, dresses, coats, blazers, overshirts, footwear, and accessories have distinct categories and default outfit roles. Skirts can pair with tops; dresses are complete outfit bases. Existing category values remain accepted.
 
-These follow-up tests were **not executed in the packaging environment** because Flask/Werkzeug are not installed there and package downloads are unavailable. The modified Python files passed compilation, the JavaScript passed `node --check`, the SQLite schema/unique-favorite behavior was exercised directly, and the real recommendation function was smoke-tested with two distinct sequential results and exhaustion detection. The earlier `17 passed` result above applies to the 2 December baseline, not to the follow-up changes.
+Recommendation requests return one outfit. The browser keeps an in-session list of combinations already shown and excludes them on the next press. The current bounded candidate generator avoids repeating combinations from its candidate pool; when that pool is exhausted, a new recommendation round starts.
+
+The Like and Not for me actions are reversible and mutually exclusive. Liking an outfit stores it in SQLite Favorites; clicking Like again clears the feedback and removes the favorite. Clicking Not for me again clears the negative feedback. Removing a favorite also clears its positive feedback, and deleting a clothing item cleans dependent favorites and feedback records.
+
+The Add clothes file input accepts up to 16 photos at once and processes each source photo independently in the browser. Results from all selected photos appear in one review; a detected region retains the source photo used for reselection. One photo may also contain several garments. The Pi accepts up to 24 confirmed transparent PNG pieces per batch, so larger reviews must be split.
+
+Regression tests have been added for one-outfit-per-request behavior, changing combinations, skirt/dress bases, extended metadata vocabulary, reversible feedback, favorite removal, and multi-item batch confirmation. The browser workflow now expects exactly one recommendation card and exercises feedback toggles.
+
+**Verification status for this update:** the project files must be run through the local development test suite after installation. In the packaging environment used for this handoff, Flask and several project dependencies are not installed, so the complete API and browser tests cannot be executed here. The exact checks run in this handoff are listed in the final section below; the earlier `17 passed` result refers to the 2 December baseline, not this update.
 
 ## Environment actually inspected and used
 
@@ -143,3 +151,16 @@ The implementation was not assumed correct on its first run. Among the issues ac
 7. **Long-term soak, power loss, SD-card endurance, and months of clock accuracy.** These were not simulated.
 8. **Encrypted LAN transport.** Built-in PC Access is HTTP on a trusted LAN, not HTTPS. No internet-facing deployment was tested or intended.
 9. **General fashion-AI understanding.** Recommendations are transparent compatibility heuristics driven by user-corrected attributes, not a learned fashion model. Material remains unknown unless supplied, and reference aesthetic/geometry estimates are editable suggestions.
+
+
+## Checks run for the 4 December handoff
+
+- `python -m py_compile run.py wardrobe/*.py tests/*.py` — passed.
+- `node --check wardrobe/static/js/app.js` and `node --check wardrobe/static/js/processor.js` — passed.
+- `bash -n scripts/*.sh` — passed.
+- The supplied outfit engine was loaded and smoke-tested against an in-memory SQLite fixture using its actual ranking functions: one outfit was returned per request, the next request with the first combination excluded returned a different combination, and both skirt+top and dress-based recommendations were present. The nine supplied weights still total 100%.
+- The backend category/style/pattern/material values were compared with the frontend option arrays: all 36 categories, 21 styles, 16 patterns, and 25 materials matched. Every category had a default outfit-role mapping.
+- The SQLite schema was extracted and executed in memory. Favorite deduplication and the feedback rating constraints passed direct database checks.
+- Synthetic one-garment source-photo fixtures were generated for the new multi-file browser regression test.
+- **Not run:** Flask/API and Playwright browser tests. Flask and Werkzeug are not installed in the packaging environment. The Playwright Python package is present, but its Chromium executable is not, so an actual browser session could not be launched. Install `requirements-dev.txt` and the Playwright Chromium browser, then run `./scripts/test.sh` to execute the complete suite.
+- No Raspberry Pi 3B hardware test was performed during this handoff.

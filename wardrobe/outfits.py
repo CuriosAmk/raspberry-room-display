@@ -37,6 +37,21 @@ OCCASION_FORMALITY = {
     "sport": 1.0,
 }
 
+# Clothing category -> default outfit role. Specific item types remain selectable,
+# while the role model keeps outfit construction consistent.
+CATEGORY_LAYERS = {
+    "top": "base", "t-shirt": "base", "shirt": "base", "polo": "base", "tank top": "base",
+    "sweater": "mid", "pullover": "mid", "hoodie": "mid", "cardigan": "mid",
+    "trousers": "bottom", "jeans": "bottom", "chinos": "bottom", "cargo trousers": "bottom",
+    "joggers": "bottom", "shorts": "bottom", "skirt": "bottom",
+    "dress": "dress",
+    "jacket": "outer", "coat": "outer", "outerwear": "outer", "blazer": "outer",
+    "overshirt": "outer", "vest": "outer",
+    "shoes": "shoes", "sneakers": "shoes", "boots": "shoes", "loafers": "shoes", "sandals": "shoes",
+    "accessory": "accessory", "watch": "accessory", "belt": "accessory", "cap": "accessory",
+    "beanie": "accessory", "scarf": "accessory", "bag": "accessory", "sunglasses": "accessory",
+}
+
 STYLE_AFFINITY = {
     frozenset(("casual", "minimalist")): 0.95,
     frozenset(("casual", "streetwear")): 0.85,
@@ -44,26 +59,49 @@ STYLE_AFFINITY = {
     frozenset(("casual", "heritage")): 0.85,
     frozenset(("casual", "outdoor")): 0.8,
     frozenset(("smart", "minimalist")): 1.0,
-    frozenset(("smart", "elegant")): 0.95,
+    frozenset(("smart", "classic")): 0.95,
+    frozenset(("smart", "workwear")): 0.7,
+    frozenset(("casual", "workwear")): 0.9,
+    frozenset(("heritage", "workwear")): 0.95,
+    frozenset(("outdoor", "workwear")): 0.85,
+    frozenset(("streetwear", "workwear")): 0.7,
+    frozenset(("casual", "classic")): 0.8,
+    frozenset(("heritage", "classic")): 0.9,
     frozenset(("smart", "formal")): 0.85,
     frozenset(("smart", "heritage")): 0.85,
-    frozenset(("formal", "elegant")): 1.0,
+    frozenset(("formal", "classic")): 1.0,
     frozenset(("formal", "minimalist")): 0.85,
     frozenset(("streetwear", "sporty")): 0.9,
     frozenset(("streetwear", "outdoor")): 0.65,
     frozenset(("sporty", "outdoor")): 0.85,
     frozenset(("heritage", "outdoor")): 0.9,
-    frozenset(("bohemian", "heritage")): 0.75,
-    frozenset(("bohemian", "elegant")): 0.7,
-    frozenset(("minimalist", "elegant")): 0.95,
+    frozenset(("minimalist", "classic")): 0.95,
+    frozenset(("preppy", "classic")): 0.98,
+    frozenset(("preppy", "smart")): 0.9,
+    frozenset(("preppy", "casual")): 0.86,
+    frozenset(("workwear", "casual")): 0.9,
+    frozenset(("workwear", "heritage")): 0.95,
+    frozenset(("athleisure", "sporty")): 0.98,
+    frozenset(("athleisure", "streetwear")): 0.85,
+    frozenset(("vintage", "heritage")): 0.94,
+    frozenset(("vintage", "classic")): 0.9,
+    frozenset(("grunge", "streetwear")): 0.88,
+    frozenset(("quiet luxury", "minimalist")): 0.98,
+    frozenset(("quiet luxury", "classic")): 0.95,
+    frozenset(("quiet luxury", "smart")): 0.92,
+    frozenset(("business casual", "smart")): 0.98,
+    frozenset(("business casual", "classic")): 0.92,
+    frozenset(("gorpcore", "outdoor")): 0.98,
+    frozenset(("gorpcore", "workwear")): 0.82,
+    frozenset(("skater", "streetwear")): 0.98,
+    frozenset(("skater", "casual")): 0.9,
+    frozenset(("y2k", "streetwear")): 0.9,
+    frozenset(("y2k", "sporty")): 0.82,
 }
 NEUTRALS = {"black", "white", "grey", "ivory", "navy", "beige", "brown", "charcoal", "cream"}
 MATERIAL_COMPATIBILITY = {
-    frozenset(("silk", "fleece")): 0.2,
-    frozenset(("silk", "technical")): 0.3,
     frozenset(("leather", "technical")): 0.35,
     frozenset(("wool", "technical")): 0.4,
-    frozenset(("denim", "silk")): 0.55,
     frozenset(("linen", "fleece")): 0.45,
 }
 
@@ -141,7 +179,7 @@ def formality_pair(a: dict, b: dict) -> float:
 
 def silhouette_pair(a: dict, b: dict) -> float:
     roles = {a.get("layer"), b.get("layer")}
-    if not ("bottom" in roles and ("base" in roles or "dress" in roles or "mid" in roles)):
+    if not ("bottom" in roles and ("base" in roles or "mid" in roles)):
         return 0.78  # neutral where proportion rules do not apply
     top = b if a.get("layer") == "bottom" else a
     bottom = a if a.get("layer") == "bottom" else b
@@ -172,10 +210,9 @@ def material_pair(a: dict, b: dict) -> float:
     if special is not None:
         return special
     texture_groups = [
-        {"cotton", "denim", "canvas", "linen"},
+        {"cotton", "denim", "canvas", "linen", "flannel", "corduroy"},
         {"wool", "knit", "cashmere", "tweed"},
         {"leather", "suede"},
-        {"silk", "satin"},
         {"technical", "nylon", "polyester", "fleece"},
     ]
     if any(ma in group and mb in group for group in texture_groups):
@@ -332,17 +369,10 @@ def explain_outfit(items: list[dict], factors: dict, occasion: str, temperature)
 
 
 def _role(item: dict) -> str:
-    if item.get("category") == "dress" or item.get("layer") == "dress":
-        return "dress"
-    if item.get("category") in {"trousers", "skirt", "shorts"} or item.get("layer") == "bottom":
-        return "bottom"
-    if item.get("category") == "shoes" or item.get("layer") == "shoes":
-        return "shoes"
-    if item.get("category") == "accessory" or item.get("layer") == "accessory":
-        return "accessory"
-    if item.get("layer") in {"mid", "outer"}:
-        return item["layer"]
-    return "base"
+    layer = item.get("layer")
+    if layer in {"base", "mid", "outer", "bottom", "dress", "shoes", "accessory"}:
+        return layer
+    return CATEGORY_LAYERS.get(item.get("category"), "base")
 
 
 def layout_outfit(items: list[dict]) -> list[dict]:
@@ -351,14 +381,16 @@ def layout_outfit(items: list[dict]) -> list[dict]:
         "outer": (35, 65, 350, 355, -4),
         "mid": (400, 55, 310, 310, 3),
         "base": (280, 45, 350, 325, 0),
-        "dress": (250, 35, 400, 510, 0),
         "bottom": (280, 365, 350, 340, 1),
+        "dress": (300, 65, 330, 600, 0),
         "shoes": (325, 680, 250, 125, 0),
         "accessory": (675, 390, 175, 180, 5),
     }
     if any(_role(i) in {"outer", "mid"} for i in items):
         boxes["base"] = (540, 60, 300, 300, 4)
         boxes["bottom"] = (350, 375, 330, 315, 1)
+    if any(_role(i) == "dress" for i in items):
+        boxes["dress"] = (360, 55, 300, 610, 0)
     accessory_index = 0
     result = []
     for item in items:
@@ -374,18 +406,32 @@ def layout_outfit(items: list[dict]) -> list[dict]:
 
 def recommend(db: sqlite3.Connection, occasion="casual", temperature=None,
               reference_id=None, now=None, limit=1, exclude_item_sets=None) -> dict:
+    """Return one or more high-quality, unseen outfits using real wardrobe items.
+
+    Dresses are complete base outfits and skirts pair with tops. The ranking
+    factors and weights above are retained from the user's supplied version.
+    A larger, more diverse candidate pool lets repeated presses explore more of
+    the closet without doing an unbounded full Cartesian product on a Pi 3.
+    """
     from .db import row_item, row_reference
 
     rows = db.execute("SELECT * FROM items ORDER BY created_at DESC").fetchall()
     items = [row_item(row) for row in rows]
     if not items:
         return {"outfits": [], "message": "Add some confirmed clothing first."}
+
     roles = {}
     for item in items:
         roles.setdefault(_role(item), []).append(item)
+
     base_tops = roles.get("base") or roles.get("mid", [])
-    if not roles.get("dress") and not (base_tops and roles.get("bottom")):
-        return {"outfits": [], "message": "An outfit needs a dress, or at least one top and one pair of trousers/skirt."}
+    bottoms = roles.get("bottom", [])
+    dresses = roles.get("dress", [])
+    if not ((base_tops and bottoms) or dresses):
+        return {
+            "outfits": [],
+            "message": "Add a top and a bottom (trousers, jeans, chinos, shorts or a skirt), or add a dress.",
+        }
 
     reference = None
     if reference_id:
@@ -396,66 +442,75 @@ def recommend(db: sqlite3.Connection, occasion="casual", temperature=None,
         reference = row_reference(row) if row else None
     feedback = feedback_profile(db)
 
-    # Keep pathological large wardrobes bounded while preserving recently edited variety.
-    for role in roles:
-        roles[role] = roles[role][:24]
-    bases = [[item] for item in roles.get("dress", [])]
-    bases += [[top, bottom] for top in base_tops[:18]
-              for bottom in roles.get("bottom", [])[:18]]
-    scored_bases = []
-    for base in bases:
-        result = score_outfit(base, occasion, temperature, reference, feedback, now)
-        scored_bases.append((result["score"], base))
-    scored_bases.sort(key=lambda pair: pair[0], reverse=True)
-    bases = [base for _, base in scored_bases[:30]]
+    # Bound each role, not the whole wardrobe, so every garment type remains represented.
+    for role, role_items in list(roles.items()):
+        roles[role] = role_items[:40]
+    base_tops = roles.get("base") or roles.get("mid", [])
+    bottoms = roles.get("bottom", [])
+    dresses = roles.get("dress", [])
 
-    shoes = roles.get("shoes", [])[:8]
-    mids = roles.get("mid", [])[:3]
-    outers = roles.get("outer", [])[:3]
-    accessories = roles.get("accessory", [])[:4]
+    base_candidates = []
+    for top in base_tops:
+        for bottom in bottoms:
+            candidate = [top, bottom]
+            result = score_outfit(candidate, occasion, temperature, reference, feedback, now)
+            base_candidates.append((result["score"], candidate))
+    # Dresses are one-piece bases: they do not get paired with a separate top or bottom.
+    for dress in dresses:
+        candidate = [dress]
+        result = score_outfit(candidate, occasion, temperature, reference, feedback, now)
+        base_candidates.append((result["score"], candidate))
+    base_candidates.sort(key=lambda pair: pair[0], reverse=True)
+    base_candidates = [candidate for _, candidate in base_candidates[:170]]
+
+    mids = roles.get("mid", [])[:7]
+    outers = roles.get("outer", [])[:7]
+    shoes = roles.get("shoes", [])[:12]
+    accessories = roles.get("accessory", [])[:16]
+
     layer_options = [[]]
-    layer_options += [[m] for m in mids] + [[o] for o in outers]
-    layer_options += [[m, o] for m in mids for o in outers]
-    # A complete outfit should use the best stored shoes when the user owns shoes.
-    # If none exist, recommendations still work rather than inventing a pair.
+    layer_options.extend([[item] for item in mids])
+    layer_options.extend([[item] for item in outers])
+    layer_options.extend([[mid, outer] for mid in mids for outer in outers])
+    # Keep one chosen shoe item in each generated look; never invent missing shoes.
     shoe_options = [[shoe] for shoe in shoes] if shoes else [[]]
+
     candidates = []
-    for base in bases:
+    for base in base_candidates:
         for layers in layer_options:
             for shoe in shoe_options:
                 candidate = base + layers + shoe
-                # A hoodie can be the main top when no base top exists, but must
-                # never appear a second time as its own mid layer.
-                if len({i["id"] for i in candidate}) != len(candidate):
+                ids = tuple(sorted(item["id"] for item in candidate))
+                if len(ids) != len(set(ids)):
                     continue
                 result = score_outfit(candidate, occasion, temperature, reference, feedback, now)
-                ids = tuple(sorted(i["id"] for i in candidate))
-                candidates.append((result["score"], ids, candidate, result))
+                candidates.append((result["score"], ids, candidate))
     candidates.sort(key=lambda entry: entry[0], reverse=True)
 
-    # Accessories are evaluated only for the best 60 cores, not thousands of
-    # discarded combinations. This keeps ranking practical on a Raspberry Pi 3.
+    # Keep a broad core pool and vary accessories across many of those cores.
     refined = []
-    for _, _, candidate, result in candidates[:60]:
-        if accessories:
-            options = [candidate] + [candidate + [accessory] for accessory in accessories]
-            scored_options = [(score_outfit(option, occasion, temperature, reference, feedback, now), option)
-                              for option in options]
-            best_result, best_candidate = max(scored_options, key=lambda entry: entry[0]["score"])
-            if best_result["score"] >= result["score"] - 1:
-                candidate, result = best_candidate, best_result
-        refined.append((result["score"], tuple(sorted(i["id"] for i in candidate)), candidate, result))
-    candidates = refined
-    candidates.sort(key=lambda entry: entry[0], reverse=True)
+    seen_candidate_ids = set()
+    for _, _, candidate in candidates[:420]:
+        options = [candidate]
+        options.extend(candidate + [accessory] for accessory in accessories)
+        for option in options:
+            ids = tuple(sorted(item["id"] for item in option))
+            if len(ids) != len(set(ids)) or ids in seen_candidate_ids:
+                continue
+            seen_candidate_ids.add(ids)
+            result = score_outfit(option, occasion, temperature, reference, feedback, now)
+            refined.append((result["score"], ids, option, result))
+    refined.sort(key=lambda entry: entry[0], reverse=True)
+
     excluded = {
         tuple(sorted(str(item_id) for item_id in item_set))
         for item_set in (exclude_item_sets or [])
-        if isinstance(item_set, list) and item_set
+        if isinstance(item_set, (list, tuple)) and item_set
     }
     outfits = []
     seen = set()
     has_compatible_outfit = False
-    for _, ids, candidate, result in candidates:
+    for _, ids, candidate, result in refined:
         if ids in seen:
             continue
         seen.add(ids)
@@ -471,12 +526,12 @@ def recommend(db: sqlite3.Connection, occasion="casual", temperature=None,
             "layout": layout_outfit(candidate),
             "reference_id": reference["id"] if reference else None,
         })
-        if len(outfits) >= limit:
+        if len(outfits) >= max(1, int(limit)):
             break
     return {
         "outfits": outfits,
         "message": None if outfits else (
-            "You've seen every compatible combination. Starting a fresh round is ready."
+            "You've tried every available combination. Start a fresh round for more suggestions."
             if has_compatible_outfit else "No compatible combination found; check the clothing attributes."
         ),
         "exhausted": has_compatible_outfit and not outfits,

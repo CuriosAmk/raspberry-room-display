@@ -3,13 +3,28 @@
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const state = { local: true, csrf: "", setupRequired: false, settings: {}, items: [], references: [],
-    detected: [], sourceCanvas: null, sourceFile: null, reference: null, currentView: "recommend", controlsTimer: null,
-    region: null, displayBlankTimer: null, nightDirty: false, clockBackgroundSaving: false,
-    recommendationContext: "", seenOutfits: [] };
-  const categories = ["top", "trousers", "skirt", "shorts", "dress", "outerwear", "shoes", "accessory"];
-  const styles = ["casual", "smart", "formal", "streetwear", "sporty", "outdoor", "minimalist", "heritage", "bohemian", "elegant"];
-  const patterns = ["solid", "subtle texture", "striped", "checked", "floral", "graphic", "colourblock", "patterned", "unknown"];
-  const materials = ["unknown", "cotton", "denim", "linen", "wool", "knit", "cashmere", "tweed", "leather", "suede", "silk", "satin", "technical", "nylon", "polyester", "fleece", "canvas"];
+    detected: [], sourceCanvas: null, sourceFile: null, sourceFiles: [], sourceCanvases: [], activeSourceIndex: 0,
+    reference: null, currentView: "recommend", controlsTimer: null, region: null, displayBlankTimer: null,
+    nightDirty: false, clockBackgroundSaving: false, recommendationContext: "", seenOutfits: [] };
+  const categories = [
+    "top", "t-shirt", "shirt", "polo", "tank top",
+    "sweater", "pullover", "hoodie", "cardigan",
+    "trousers", "jeans", "chinos", "cargo trousers", "joggers", "shorts", "skirt", "dress",
+    "outerwear", "jacket", "coat", "blazer", "overshirt", "vest",
+    "shoes", "sneakers", "boots", "loafers", "sandals",
+    "accessory", "watch", "belt", "cap", "beanie", "scarf", "bag", "sunglasses"
+  ];
+  const categoryRoles = {
+    top: "base", "t-shirt": "base", shirt: "base", polo: "base", "tank top": "base",
+    sweater: "mid", pullover: "mid", hoodie: "mid", cardigan: "mid",
+    trousers: "bottom", jeans: "bottom", chinos: "bottom", "cargo trousers": "bottom", joggers: "bottom", shorts: "bottom", skirt: "bottom",
+    dress: "dress", outerwear: "outer", jacket: "outer", coat: "outer", blazer: "outer", overshirt: "outer", vest: "outer",
+    shoes: "shoes", sneakers: "shoes", boots: "shoes", loafers: "shoes", sandals: "shoes",
+    accessory: "accessory", watch: "accessory", belt: "accessory", cap: "accessory", beanie: "accessory", scarf: "accessory", bag: "accessory", sunglasses: "accessory"
+  };
+  const styles = ["casual", "smart", "formal", "streetwear", "sporty", "outdoor", "minimalist", "heritage", "bohemian", "elegant", "preppy", "workwear", "athleisure", "vintage", "grunge", "quiet luxury", "business casual", "gorpcore", "skater", "y2k", "classic"];
+  const patterns = ["solid", "subtle texture", "striped", "checked", "floral", "graphic", "colourblock", "patterned", "polka dot", "abstract", "camouflage", "animal print", "herringbone", "pinstripe", "paisley", "unknown"];
+  const materials = ["unknown", "cotton", "denim", "linen", "wool", "knit", "cashmere", "tweed", "leather", "suede", "silk", "satin", "technical", "nylon", "polyester", "fleece", "canvas", "corduroy", "flannel", "acrylic", "viscose", "rayon", "modal", "elastane", "synthetic"];
   const fits = ["slim", "regular", "relaxed", "oversized"];
   const layers = ["base", "mid", "outer", "bottom", "dress", "shoes", "accessory"];
   const seasonList = ["spring", "summer", "autumn", "winter"];
@@ -147,6 +162,10 @@
     const item = state.items.find(i => i.id === itemId); if (!item) return;
     $("#edit-id").value = item.id; $("#edit-image").src = item.image_url; $("#edit-image").alt = item.name;
     $("#edit-title").textContent = item.name; $("#edit-fields").innerHTML = attributeFields(item);
+    $("#edit-fields [data-field=category]").addEventListener("change", event => {
+      const defaultRole = categoryRoles[event.target.value];
+      if (defaultRole) $("#edit-fields [data-field=layer]").value = defaultRole;
+    });
     $("#edit-modal").hidden = false;
   }
 
@@ -171,36 +190,98 @@
     $("#processing-detail").textContent = `${Math.round(value * 100)}% · Local browser processing; no photograph is being uploaded.`;
   }
 
-  async function processSelectedPhoto(file = state.sourceFile) {
-    if (!file) return;
-    resetReview(false); state.sourceFile = file;
-    $("#import-start").hidden = true; $("#processing-status").hidden = false;
-    try {
-      const result = await WardrobeProcessor.processPhoto(file, { sensitivity: Number($("#sensitivity").value) }, processingProgress);
-      state.sourceCanvas = result.sourceCanvas; state.detected = result.items;
-      $("#processing-status").hidden = true; $("#import-review").hidden = false; renderDetected();
-    } catch (e) {
-      $("#processing-status").hidden = true; $("#import-start").hidden = false; $("#photo-input").value = ""; toast(e.message, true);
+  async function processSelectedPhotos(files = state.sourceFiles) {
+    const selected = Array.from(files || []).filter(file => file);
+    if (!selected.length) return;
+    if (selected.length > 16) return toast("Choose up to 16 photos at a time.", true);
+    const tooLarge = selected.filter(file => file.size > 25 * 1024 * 1024);
+    if (tooLarge.length) return toast(`These photos exceed 25 MB: ${tooLarge.map(file => file.name).join(", ")}`, true);
+
+    resetReview(false);
+    state.sourceFiles = selected;
+    state.sourceCanvases = [];
+    state.activeSourceIndex = 0;
+    state.sourceFile = selected[0];
+    const failures = [];
+    $("#import-start").hidden = true;
+    $("#import-review").hidden = true;
+    $("#processing-status").hidden = false;
+
+    for (let index = 0; index < selected.length; index += 1) {
+      const file = selected[index];
+      try {
+        $("#processing-title").textContent = `Processing photo ${index + 1} of ${selected.length}: ${file.name}`;
+        const result = await WardrobeProcessor.processPhoto(
+          file,
+          { sensitivity: Number($("#sensitivity").value) },
+          (value, message) => {
+            const overall = (index + value) / selected.length;
+            processingProgress(overall, `${file.name}: ${message}`);
+            $("#processing-title").textContent = `Photo ${index + 1} of ${selected.length}: ${file.name}`;
+            $("#processing-detail").textContent = `${Math.round(overall * 100)}% · ${message} · local browser processing`;
+          }
+        );
+        const source = { name: file.name, canvas: result.sourceCanvas };
+        state.sourceCanvases.push(source);
+        state.sourceCanvas = result.sourceCanvas;
+        for (const item of result.items) {
+          state.detected.push({ ...item, sourceCanvas: result.sourceCanvas, sourceName: file.name });
+        }
+      } catch (error) {
+        failures.push(`${file.name}: ${error.message}`);
+      }
+    }
+
+    $("#processing-status").hidden = true;
+    if (!state.detected.length) {
+      $("#import-start").hidden = false;
+      $("#photo-input").value = "";
+      toast(failures[0] || "No clothing items were found in the selected photos.", true);
+      return;
+    }
+    state.activeSourceIndex = Math.max(0, state.sourceCanvases.length - 1);
+    renderSourcePhotoOptions();
+    $("#import-review").hidden = false;
+    renderDetected();
+    if (failures.length) {
+      toast(`${state.detected.length} item(s) ready. ${failures.length} photo(s) could not be processed; see the review message.`, true);
+      $("#detection-message").textContent = `Processed ${selected.length - failures.length} of ${selected.length} photos. ${failures.join(" | ")} Review all detected pieces before uploading.`;
     }
   }
 
+  function renderSourcePhotoOptions() {
+    const select = $("#source-photo-select");
+    select.innerHTML = state.sourceCanvases.map((source, index) =>
+      `<option value="${index}" ${index === state.activeSourceIndex ? "selected" : ""}>${esc(source.name)}</option>`
+    ).join("");
+    select.disabled = state.sourceCanvases.length < 1;
+  }
+
   function updateConfirmState() {
-    const ready = state.detected.length > 0 && state.detected.every(item => !item.warnings.length || item.acknowledged === true);
+    const overLimit = state.detected.length > 24;
+    const warningsNeedReview = state.detected.some(item => item.warnings.length && item.acknowledged !== true);
+    const ready = state.detected.length > 0 && !overLimit && !warningsNeedReview;
     $("#confirm-upload").disabled = $("#confirm-upload-bottom").disabled = !ready;
-    if (state.detected.length && !ready) $("#detection-message").textContent = "Inspect each warned region and tick its acknowledgement before upload. Reselect or discard anything uncertain.";
+    if (overLimit) {
+      $("#detection-message").textContent = `This batch contains ${state.detected.length} pieces. The Pi accepts up to 24 at once; discard extras or split your photos into a second import.`;
+    } else if (warningsNeedReview) {
+      $("#detection-message").textContent = "Inspect each warned region and tick its acknowledgement before upload. Reselect or discard anything uncertain.";
+    } else if (state.detected.some(item => item.warnings.length)) {
+      $("#detection-message").textContent = "All warnings have been acknowledged. Check the names and attributes, then confirm the reviewed pieces.";
+    }
   }
 
   function renderDetected() {
     const count = state.detected.length, warnings = state.detected.filter(i => i.warnings.length).length;
     $("#detection-summary").textContent = `${count} ${count === 1 ? "item" : "items"} ready for review`;
     $("#detection-message").textContent = warnings ? `${warnings} ${warnings === 1 ? "item needs" : "items need"} a careful check. Nothing has been sent to the Pi.` : "Inspect the cut-outs against your original. Add anything missed and correct suggestions; nothing has been sent to the Pi.";
-    $("#detected-grid").innerHTML = state.detected.map((item, index) => `<article class="detected-card ${item.warnings.length ? "warning" : ""}" data-index="${index}"><div class="detected-preview checkerboard"><span class="detected-number">ITEM ${index + 1} · ${Math.round(item.confidence * 100)}% category suggestion</span><img src="${item.image}" alt="Isolated item ${index + 1} with transparent background">${item.warnings.length ? `<div class="detected-warning">${esc(item.warnings.join(" "))}</div>` : ""}</div><div class="detected-fields"><div class="detected-title-row"><input data-field="name" aria-label="Item name" value="${esc(item.metadata.name)}" maxlength="100"></div><div class="form-grid two"><label>Category<select data-field="category">${optionList(categories, item.metadata.category)}</select></label><label>Outfit role<select data-field="layer">${optionList(layers, item.metadata.layer)}</select></label><label>Style<select data-field="style">${optionList(styles, item.metadata.style)}</select></label><label>Material<select data-field="material">${optionList(materials, item.metadata.material)}</select></label><label>Pattern<select data-field="pattern">${optionList(patterns, item.metadata.pattern)}</select></label><label>Fit<select data-field="fit">${optionList(fits, item.metadata.fit)}</select></label><label>Formality<select data-field="formality">${[1,2,3,4,5].map(n => `<option value="${n}" ${item.metadata.formality === n ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>Warmth<select data-field="warmth">${[1,2,3,4,5].map(n => `<option value="${n}" ${item.metadata.warmth === n ? "selected" : ""}>${n}</option>`).join("")}</select></label></div><div class="detected-meta"><div class="mini-palette">${paletteHTML(item.metadata.colors)}</div><span>${item.width} × ${item.height} transparent PNG</span></div>${item.warnings.length ? `<label class="review-ack"><input type="checkbox" data-ack ${item.acknowledged ? "checked" : ""}> I inspected this region and corrected or accepted it</label>` : ""}<div class="detected-actions"><button class="text-button reselect" type="button">Reselect one garment</button><button class="text-button discard" type="button">Discard item</button></div></div></article>`).join("");
+    $("#detected-grid").innerHTML = state.detected.map((item, index) => `<article class="detected-card ${item.warnings.length ? "warning" : ""}" data-index="${index}"><div class="detected-preview checkerboard"><span class="detected-number">ITEM ${index + 1} · ${Math.round(item.confidence * 100)}% suggestion · ${esc(item.sourceName || "Photo")}</span><img src="${item.image}" alt="Isolated item ${index + 1} with transparent background">${item.warnings.length ? `<div class="detected-warning">${esc(item.warnings.join(" "))}</div>` : ""}</div><div class="detected-fields"><div class="detected-title-row"><input data-field="name" aria-label="Item name" value="${esc(item.metadata.name)}" maxlength="100"></div><div class="form-grid two"><label>Category<select data-field="category">${optionList(categories, item.metadata.category)}</select></label><label>Outfit role<select data-field="layer">${optionList(layers, item.metadata.layer)}</select></label><label>Style<select data-field="style">${optionList(styles, item.metadata.style)}</select></label><label>Material<select data-field="material">${optionList(materials, item.metadata.material)}</select></label><label>Pattern<select data-field="pattern">${optionList(patterns, item.metadata.pattern)}</select></label><label>Fit<select data-field="fit">${optionList(fits, item.metadata.fit)}</select></label><label>Formality<select data-field="formality">${[1,2,3,4,5].map(n => `<option value="${n}" ${item.metadata.formality === n ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>Warmth<select data-field="warmth">${[1,2,3,4,5].map(n => `<option value="${n}" ${item.metadata.warmth === n ? "selected" : ""}>${n}</option>`).join("")}</select></label></div><div class="detected-meta"><div class="mini-palette">${paletteHTML(item.metadata.colors)}</div><span>${item.width} × ${item.height} transparent PNG</span></div>${item.warnings.length ? `<label class="review-ack"><input type="checkbox" data-ack ${item.acknowledged ? "checked" : ""}> I inspected this region and corrected or accepted it</label>` : ""}<div class="detected-actions"><button class="text-button reselect" type="button">Reselect one garment</button><button class="text-button discard" type="button">Discard item</button></div></div></article>`).join("");
     $$(".detected-card").forEach(card => {
       const index = Number(card.dataset.index);
       $$("[data-field]", card).forEach(input => input.addEventListener("change", () => {
         const field = input.dataset.field; state.detected[index].metadata[field] = ["formality", "warmth"].includes(field) ? Number(input.value) : input.value;
         if (field === "category") {
-          const role = { trousers: "bottom", skirt: "bottom", shorts: "bottom", dress: "dress", shoes: "shoes", accessory: "accessory", outerwear: "outer" }[input.value];
+          const role = categoryRoles[input.value];
           if (role) { state.detected[index].metadata.layer = role; $("[data-field=layer]", card).value = role; }
         }
       }));
@@ -213,9 +294,9 @@
   }
 
   function resetReview(showStart = true) {
-    state.detected = []; state.sourceCanvas = null;
+    state.detected = []; state.sourceCanvas = null; state.sourceCanvases = []; state.activeSourceIndex = 0;
     $("#detected-grid").innerHTML = ""; $("#import-review").hidden = true;
-    if (showStart) { state.sourceFile = null; $("#photo-input").value = ""; $("#import-start").hidden = false; $("#processing-status").hidden = true; }
+    if (showStart) { state.sourceFile = null; state.sourceFiles = []; $("#photo-input").value = ""; $("#import-start").hidden = false; $("#processing-status").hidden = true; }
   }
 
   function cancelImport() {
@@ -225,6 +306,7 @@
 
   async function confirmImport() {
     if (!state.detected.length) return;
+    if (state.detected.length > 24) return toast("Confirm up to 24 clothing pieces at a time. Discard extras or split this into another import.", true);
     if (!state.detected.every(item => !item.warnings.length || item.acknowledged === true)) return toast("Inspect and acknowledge every warned region first.", true);
     const buttons = [$("#confirm-upload"), $("#confirm-upload-bottom")]; buttons.forEach(b => b.disabled = true);
     const mask = document.createElement("div"); mask.className = "uploading-mask"; mask.textContent = "Uploading confirmed transparent PNGs…"; document.body.appendChild(mask);
@@ -238,13 +320,16 @@
   }
 
   function openRegionSelector(replaceIndex = null) {
-    if (!state.sourceCanvas) return toast("Process a photograph first.", true);
+    const sourceCanvas = replaceIndex === null
+      ? state.sourceCanvases[Number($("#source-photo-select").value)]?.canvas
+      : state.detected[replaceIndex]?.sourceCanvas;
+    if (!sourceCanvas) return toast("Choose a source photo first.", true);
     const modal = $("#region-modal"), canvas = $("#region-canvas");
     modal.hidden = false;
-    const max = 1000, scale = Math.min(1, max / Math.max(state.sourceCanvas.width, state.sourceCanvas.height));
-    canvas.width = Math.round(state.sourceCanvas.width * scale); canvas.height = Math.round(state.sourceCanvas.height * scale);
-    canvas.getContext("2d").drawImage(state.sourceCanvas, 0, 0, canvas.width, canvas.height);
-    state.region = { scale, start: null, current: null, replaceIndex, drawing: false };
+    const max = 1000, scale = Math.min(1, max / Math.max(sourceCanvas.width, sourceCanvas.height));
+    canvas.width = Math.round(sourceCanvas.width * scale); canvas.height = Math.round(sourceCanvas.height * scale);
+    canvas.getContext("2d").drawImage(sourceCanvas, 0, 0, canvas.width, canvas.height);
+    state.region = { scale, start: null, current: null, replaceIndex, drawing: false, sourceCanvas, sourceName: replaceIndex === null ? state.sourceCanvases[Number($("#source-photo-select").value)]?.name : state.detected[replaceIndex]?.sourceName };
   }
 
   function regionPoint(event) {
@@ -255,7 +340,7 @@
 
   function drawRegion() {
     const canvas = $("#region-canvas"), ctx = canvas.getContext("2d"), region = state.region;
-    ctx.drawImage(state.sourceCanvas, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(state.region.sourceCanvas, 0, 0, canvas.width, canvas.height);
     if (region.start && region.current) {
       const x = Math.min(region.start.x, region.current.x), y = Math.min(region.start.y, region.current.y);
       const w = Math.abs(region.current.x - region.start.x), h = Math.abs(region.current.y - region.start.y);
@@ -272,8 +357,9 @@
     if (rect.w < 20 || rect.h < 20) return toast("Draw a larger box around one garment.", true);
     $("#region-modal").hidden = true; $("#processing-status").hidden = false; $("#processing-title").textContent = "Separating your selected garment…";
     try {
-      const item = await WardrobeProcessor.reselectRegion(state.sourceCanvas, rect, { sensitivity: Number($("#sensitivity").value) }, processingProgress);
-      if (region.replaceIndex === null) state.detected.push(item); else state.detected[region.replaceIndex] = item;
+      const item = await WardrobeProcessor.reselectRegion(region.sourceCanvas, rect, { sensitivity: Number($("#sensitivity").value) }, processingProgress);
+      const preparedItem = { ...item, sourceCanvas: region.sourceCanvas, sourceName: region.sourceName || "Selected photo" };
+      if (region.replaceIndex === null) state.detected.push(preparedItem); else state.detected[region.replaceIndex] = preparedItem;
       $("#processing-status").hidden = true; renderDetected(); toast("Selected garment separated locally. Check the new preview.");
     } catch (e) { $("#processing-status").hidden = true; toast(e.message, true); }
     state.region = null;
@@ -366,8 +452,8 @@
     const explanation = favorite ? `Saved for ${esc(title(outfit.occasion || "casual"))}. You can come back to this combination whenever you like.` : esc(outfit.explanation);
     const scoreNote = favorite ? "This outfit is saved in your local wardrobe database." : `Ranked across nine factors. Colour contributes 8% and season/weather 6%; neither chooses the outfit alone.${outfit.reference_id ? " Your selected style reference was applied." : ""}`;
     const actions = favorite
-      ? `<div class="favorite-card-actions"><span class="saved-label">${icon("check")}Saved to favorites</span><button class="danger-button remove-favorite" type="button" data-id="${outfit.id}">${icon("trash")}Remove</button></div>`
-      : `<div class="feedback-buttons"><button class="secondary-button save-favorite" type="button" data-ids="${outfit.item_ids.join(",")}">${icon("heart")}I like this</button><button class="secondary-button feedback" type="button" data-rating="-1" data-ids="${outfit.item_ids.join(",")}">Not for me</button></div>`;
+      ? `<div class="favorite-card-actions"><span class="saved-label">${icon("check")}Saved to favorites</span><button class="danger-button remove-favorite" type="button" data-id="${outfit.id}" data-ids="${outfit.item_ids.join(",")}">${icon("trash")}Remove</button></div>`
+      : `<div class="feedback-buttons"><button class="secondary-button feedback ${outfit.feedback_rating === 1 ? "selected" : ""}" type="button" data-rating="1" data-ids="${outfit.item_ids.join(",")}" aria-pressed="${outfit.feedback_rating === 1}">${icon("heart")}I like this</button><button class="secondary-button feedback ${outfit.feedback_rating === -1 ? "selected" : ""}" type="button" data-rating="-1" data-ids="${outfit.item_ids.join(",")}" aria-pressed="${outfit.feedback_rating === -1}">Not for me</button></div>`;
     return `<article class="outfit-card"><div class="outfit-card-grid"><div class="outfit-board">${pieces}</div><div class="outfit-details"><span class="outfit-rank">${rank}</span><h2>${heading}</h2><p class="outfit-explanation">${explanation}</p><div class="outfit-items-list">${outfit.items.map(item => `<span class="outfit-item-chip">${esc(item.name)}</span>`).join("")}</div>${bars ? `<div class="factor-bars">${bars}</div>` : ""}<div class="score-note">${scoreNote}</div>${actions}</div></div></article>`;
   }
 
@@ -384,30 +470,28 @@
   }
 
   function bindOutfitActions(root) {
-    $$(".save-favorite", root).forEach(button => button.addEventListener("click", async () => {
-      button.disabled = true;
+    $$(".feedback", root).forEach(button => button.addEventListener("click", async () => {
+      const group = button.parentElement;
+      const wasSelected = button.classList.contains("selected");
+      const requestedRating = wasSelected ? 0 : Number(button.dataset.rating);
+      $$(".feedback", group).forEach(option => { option.disabled = true; });
       try {
-        const temperature = $("#temperature").value === "" ? null : Number($("#temperature").value);
-        const result = await api("/api/outfits/favorites", {
+        const result = await api("/api/outfits/feedback", {
           method: "POST",
           body: {
+            rating: requestedRating,
             item_ids: button.dataset.ids.split(","),
-            context: { occasion: $("#occasion").value, temperature, reference_id: $("#recommend-reference").value || state.references.find(reference => reference.active)?.id || null },
+            context: { occasion: $("#occasion").value, temperature: $("#temperature").value === "" ? null : Number($("#temperature").value) },
           },
         });
-        button.classList.add("selected");
-        button.innerHTML = `${icon("check")}Saved to favorites`;
-        toast(result.already_saved ? "This outfit is already in your favorites." : "Outfit saved to favorites.");
-      } catch (e) { button.disabled = false; toast(e.message, true); }
-    }));
-    $$(".feedback", root).forEach(button => button.addEventListener("click", async () => {
-      button.disabled = true;
-      try {
-        await api("/api/outfits/feedback", { method: "POST", body: { rating: Number(button.dataset.rating), item_ids: button.dataset.ids.split(","), context: { occasion: $("#occasion").value } } });
-        button.classList.add("selected");
-        toast("Feedback saved; future recommendations will take it into account.");
+        $$(".feedback", group).forEach(option => {
+          const isSelected = Number(option.dataset.rating) === result.rating;
+          option.classList.toggle("selected", isSelected);
+          option.setAttribute("aria-pressed", String(isSelected));
+        });
+        toast(result.rating === 0 ? "Feedback cleared." : result.rating === 1 ? "Saved to favorites. Press again to undo." : "Feedback saved. Press again to clear it.");
       } catch (e) { toast(e.message, true); }
-      finally { button.disabled = false; }
+      finally { $$(".feedback", group).forEach(option => { option.disabled = false; }); }
     }));
   }
 
@@ -424,6 +508,12 @@
       button.disabled = true;
       try {
         await api(`/api/outfits/favorites/${button.dataset.id}`, { method: "DELETE" });
+        const removedItemKey = button.dataset.ids.split(",").sort().join(",");
+        const currentLike = $("#outfit-results .feedback[data-rating='1']");
+        if (currentLike && currentLike.dataset.ids.split(",").sort().join(",") === removedItemKey) {
+          currentLike.classList.remove("selected");
+          currentLike.setAttribute("aria-pressed", "false");
+        }
         await loadFavorites();
         toast("Removed from favorites.");
       } catch (e) { button.disabled = false; toast(e.message, true); }
@@ -531,12 +621,13 @@
     $("#category-filter").addEventListener("change", () => loadItems().catch(e => toast(e.message, true)));
     $("#edit-form").addEventListener("submit", saveEdit); $("#delete-item").addEventListener("click", deleteCurrentItem);
     $$("[data-close-modal]").forEach(el => el.addEventListener("click", () => $("#edit-modal").hidden = true));
-    $("#photo-input").addEventListener("change", event => processSelectedPhoto(event.target.files[0]));
+    $("#photo-input").addEventListener("change", event => processSelectedPhotos(event.target.files));
     ["dragenter", "dragover"].forEach(type => $("#photo-dropzone").addEventListener(type, event => { event.preventDefault(); event.currentTarget.classList.add("dragover"); }));
     ["dragleave", "drop"].forEach(type => $("#photo-dropzone").addEventListener(type, event => { event.preventDefault(); event.currentTarget.classList.remove("dragover"); }));
-    $("#photo-dropzone").addEventListener("drop", event => processSelectedPhoto(event.dataTransfer.files[0]));
+    $("#photo-dropzone").addEventListener("drop", event => processSelectedPhotos(event.dataTransfer.files));
     $("#sensitivity").addEventListener("input", () => $("#sensitivity-value").textContent = Number($("#sensitivity").value).toFixed(1));
-    $("#retry-detection").addEventListener("click", () => processSelectedPhoto());
+    $("#retry-detection").addEventListener("click", () => processSelectedPhotos(state.sourceFiles));
+    $("#source-photo-select").addEventListener("change", event => { state.activeSourceIndex = Number(event.target.value); });
     $("#cancel-import").addEventListener("click", cancelImport); $("#cancel-import-bottom").addEventListener("click", cancelImport);
     $("#confirm-upload").addEventListener("click", confirmImport); $("#confirm-upload-bottom").addEventListener("click", confirmImport);
     $("#add-region").addEventListener("click", () => openRegionSelector(null)); $("#cancel-region").addEventListener("click", () => { state.region = null; $("#region-modal").hidden = true; });

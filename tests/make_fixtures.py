@@ -7,16 +7,23 @@ ROOT = Path(__file__).resolve().parent / "fixtures"
 ROOT.mkdir(exist_ok=True)
 random.seed(42)
 W, H = 1200, 900
-# Matte floor with low-contrast grain, similar to a real overhead phone photograph.
-im = Image.new("RGB", (W, H), (190, 174, 151))
-pix = im.load()
-for y in range(H):
-    for x in range(W):
-        grain = int(5 * __import__('math').sin(y / 23) + random.gauss(0, 2.1))
-        pix[x, y] = tuple(max(0, min(255, c + grain)) for c in (190, 174, 151))
-d = ImageDraw.Draw(im)
-for y in range(0, H, 150):
-    d.line((0, y, W, y + 3), fill=(175, 159, 137), width=2)
+
+
+def floor_background():
+    # Matte floor with low-contrast grain, similar to a real overhead phone photograph.
+    image = Image.new("RGB", (W, H), (190, 174, 151))
+    pixels = image.load()
+    for y in range(H):
+        for x in range(W):
+            grain = int(5 * __import__('math').sin(y / 23) + random.gauss(0, 2.1))
+            pixels[x, y] = tuple(max(0, min(255, c + grain)) for c in (190, 174, 151))
+    draw = ImageDraw.Draw(image)
+    for y in range(0, H, 150):
+        draw.line((0, y, W, y + 3), fill=(175, 159, 137), width=2)
+    return image
+
+
+im = floor_background()
 
 def shirt(box, color, hood=False, jacket=False):
     x, y, w, h = box
@@ -60,6 +67,15 @@ shirt((65,525,310,300),(139,72,52),jacket=True)
 trousers((505,500,240,350),(151,138,111))
 shirt((870,520,245,285),(102,72,117))
 im.save(ROOT / "multi-clothes.jpg",quality=94)
+
+# Two independent one-garment photos exercise the multi-file picker path.
+im = floor_background()
+shirt((390,125,420,650),(37,65,87))
+im.save(ROOT / "single-tshirt.jpg", quality=94)
+im = floor_background()
+trousers((400,100,400,720),(55,58,61))
+im.save(ROOT / "single-jeans.jpg", quality=94)
+
 # A separate style reference with a clear warm/neutral palette.
 ref=Image.new("RGB",(700,850),(223,216,203)); rd=ImageDraw.Draw(ref)
 rd.rectangle((100,80,600,770),fill=(224,218,207))
