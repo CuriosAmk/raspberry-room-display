@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#151713">
   <title>Wardrobe Clock</title>
   <link rel="icon" href="/static/assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/css/app.css?v=2">
+  <link rel="stylesheet" href="/static/css/app.css?v=3">
 </head>
 <body>
 <svg class="svg-defs" aria-hidden="true"><defs>
@@ -82,11 +82,9 @@
       <div class="section-heading inline"><div><p class="eyebrow">Your collection</p><h1>Wardrobe</h1><p id="wardrobe-count">Loading your pieces…</p></div><button class="primary-button" data-go="import"><svg><use href="#i-plus"/></svg>Add clothes</button></div>
       <div class="wardrobe-toolbar panel"><label class="search-box"><svg><use href="#i-search"/></svg><input id="wardrobe-search" type="search" placeholder="Search name, style, material…" aria-label="Search wardrobe"></label><select id="category-filter" aria-label="Filter by category">
         <option value="">All categories</option>
-        <optgroup label="Tops"><option value="top">Top</option><option value="t-shirt">T-shirt</option><option value="shirt">Shirt</option><option value="polo">Polo</option><option value="tank top">Tank top</option><option value="sweater">Sweater</option><option value="pullover">Pullover</option><option value="hoodie">Hoodie</option><option value="cardigan">Cardigan</option></optgroup>
-        <optgroup label="Bottoms & dresses"><option value="trousers">Trousers</option><option value="jeans">Jeans</option><option value="chinos">Chinos</option><option value="cargo trousers">Cargo trousers</option><option value="joggers">Joggers</option><option value="shorts">Shorts</option><option value="skirt">Skirt</option><option value="dress">Dress</option></optgroup>
-        <optgroup label="Outerwear"><option value="outerwear">Outerwear</option><option value="jacket">Jacket</option><option value="coat">Coat</option><option value="blazer">Blazer</option><option value="overshirt">Overshirt</option><option value="vest">Vest</option></optgroup>
-        <optgroup label="Shoes"><option value="shoes">Shoes</option><option value="sneakers">Sneakers</option><option value="boots">Boots</option><option value="loafers">Loafers</option><option value="sandals">Sandals</option></optgroup>
-        <optgroup label="Accessories"><option value="accessory">Accessory</option><option value="watch">Watch</option><option value="belt">Belt</option><option value="cap">Cap</option><option value="beanie">Beanie</option><option value="scarf">Scarf</option><option value="bag">Bag</option><option value="sunglasses">Sunglasses</option></optgroup>
+        <option value="top">Tops</option><option value="knitwear">Knitwear</option><option value="trousers">Trousers</option>
+        <option value="shorts">Shorts</option><option value="skirt">Skirts</option><option value="dress">Dresses</option>
+        <option value="outerwear">Outerwear</option><option value="shoes">Shoes</option><option value="accessory">Accessories</option>
       </select></div>
       <div id="wardrobe-grid" class="wardrobe-grid"></div>
     </section>
@@ -146,7 +144,7 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div id="display-blank" class="display-blank" hidden aria-label="Display off; touch to wake visually"></div>
-<script src="/static/js/processor.js"></script>
-<script src="/static/js/app.js?v=2"></script>
+<script src="/static/js/processor.js?v=3"></script>
+<script src="/static/js/app.js?v=3"></script>
 </body>
 </html>

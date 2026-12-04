@@ -118,3 +118,18 @@ def test_style_reference_is_not_clothing_and_feedback_validates(client, csrf):
     assert bad.status_code == 400
     good = client.post("/api/outfits/feedback", json={"rating": 1, "item_ids": [i["id"] for i in result["outfits"][0]["items"]]}, headers=csrf)
     assert good.status_code == 200
+
+
+def test_startup_migrates_legacy_category_without_changing_item_or_role(client, csrf, app):
+    item = add_item(client, csrf, "Old grey hoodie", "hoodie", layer="mid")
+    with app.app_context():
+        from wardrobe.db import get_db, init_db, row_item
+        connection = get_db()
+        connection.execute("UPDATE items SET category='pullover' WHERE id=?", (item["id"],))
+        connection.commit()
+        init_db()
+        migrated = row_item(connection.execute("SELECT * FROM items WHERE id=?", (item["id"],)).fetchone())
+        assert migrated["category"] == "knitwear"
+        assert migrated["layer"] == "mid"
+        assert migrated["name"] == "Old grey hoodie"
+        assert migrated["image"] == item["image"]

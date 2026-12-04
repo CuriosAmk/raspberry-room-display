@@ -6,21 +6,14 @@
     detected: [], sourceCanvas: null, sourceFile: null, sourceFiles: [], sourceCanvases: [], activeSourceIndex: 0,
     reference: null, currentView: "recommend", controlsTimer: null, region: null, displayBlankTimer: null,
     nightDirty: false, clockBackgroundSaving: false, recommendationContext: "", seenOutfits: [] };
-  const categories = [
-    "top", "t-shirt", "shirt", "polo", "tank top",
-    "sweater", "pullover", "hoodie", "cardigan",
-    "trousers", "jeans", "chinos", "cargo trousers", "joggers", "shorts", "skirt", "dress",
-    "outerwear", "jacket", "coat", "blazer", "overshirt", "vest",
-    "shoes", "sneakers", "boots", "loafers", "sandals",
-    "accessory", "watch", "belt", "cap", "beanie", "scarf", "bag", "sunglasses"
-  ];
+  const categories = ["top", "knitwear", "trousers", "shorts", "skirt", "dress", "outerwear", "shoes", "accessory"];
   const categoryRoles = {
-    top: "base", "t-shirt": "base", shirt: "base", polo: "base", "tank top": "base",
-    sweater: "mid", pullover: "mid", hoodie: "mid", cardigan: "mid",
-    trousers: "bottom", jeans: "bottom", chinos: "bottom", "cargo trousers": "bottom", joggers: "bottom", shorts: "bottom", skirt: "bottom",
-    dress: "dress", outerwear: "outer", jacket: "outer", coat: "outer", blazer: "outer", overshirt: "outer", vest: "outer",
-    shoes: "shoes", sneakers: "shoes", boots: "shoes", loafers: "shoes", sandals: "shoes",
-    accessory: "accessory", watch: "accessory", belt: "accessory", cap: "accessory", beanie: "accessory", scarf: "accessory", bag: "accessory", sunglasses: "accessory"
+    top: "base", knitwear: "mid", trousers: "bottom", shorts: "bottom", skirt: "bottom",
+    dress: "dress", outerwear: "outer", shoes: "shoes", accessory: "accessory"
+  };
+  const categoryLabels = {
+    top: "Tops", knitwear: "Knitwear", trousers: "Trousers", shorts: "Shorts",
+    skirt: "Skirts", dress: "Dresses", outerwear: "Outerwear", shoes: "Shoes", accessory: "Accessories"
   };
   const styles = ["casual", "smart", "formal", "streetwear", "sporty", "outdoor", "minimalist", "heritage", "bohemian", "elegant", "preppy", "workwear", "athleisure", "vintage", "grunge", "quiet luxury", "business casual", "gorpcore", "skater", "y2k", "classic"];
   const patterns = ["solid", "subtle texture", "striped", "checked", "floral", "graphic", "colourblock", "patterned", "polka dot", "abstract", "camouflage", "animal print", "herringbone", "pinstripe", "paisley", "unknown"];
@@ -34,7 +27,7 @@
   const esc = value => String(value ?? "").replace(/[&<>'"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[c]));
   const title = value => String(value || "").replace(/(^|\s)\S/g, c => c.toUpperCase());
   const icon = name => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
-  const optionList = (values, selected) => values.map(v => `<option value="${esc(v)}" ${v === selected ? "selected" : ""}>${esc(labels[v] || title(v))}</option>`).join("");
+  const optionList = (values, selected, labelMap = labels) => values.map(v => `<option value="${esc(v)}" ${v === selected ? "selected" : ""}>${esc(labelMap[v] || title(v))}</option>`).join("");
   const paletteHTML = colors => (colors || []).map(c => `<span style="background:${esc(c)}" title="${esc(c)}"></span>`).join("");
 
   function toast(message, error = false) {
@@ -133,7 +126,7 @@
 
   function attributeFields(item, prefix = "edit") {
     return `<label>Name<input data-field="name" maxlength="100" value="${esc(item.name)}" required></label>
-      <label>Category<select data-field="category">${optionList(categories, item.category)}</select></label>
+      <label>Category<select data-field="category">${optionList(categories, item.category, categoryLabels)}</select><small class="field-help">Use the item name for the exact type, e.g. “Black hoodie” or “Grey pullover”.</small></label>
       <label>Outfit role<select data-field="layer">${optionList(layers, item.layer)}</select></label>
       <label>Style<select data-field="style">${optionList(styles, item.style)}</select></label>
       <label>Material<select data-field="material">${optionList(materials, item.material)}</select></label>
@@ -275,7 +268,7 @@
     const count = state.detected.length, warnings = state.detected.filter(i => i.warnings.length).length;
     $("#detection-summary").textContent = `${count} ${count === 1 ? "item" : "items"} ready for review`;
     $("#detection-message").textContent = warnings ? `${warnings} ${warnings === 1 ? "item needs" : "items need"} a careful check. Nothing has been sent to the Pi.` : "Inspect the cut-outs against your original. Add anything missed and correct suggestions; nothing has been sent to the Pi.";
-    $("#detected-grid").innerHTML = state.detected.map((item, index) => `<article class="detected-card ${item.warnings.length ? "warning" : ""}" data-index="${index}"><div class="detected-preview checkerboard"><span class="detected-number">ITEM ${index + 1} · ${Math.round(item.confidence * 100)}% suggestion · ${esc(item.sourceName || "Photo")}</span><img src="${item.image}" alt="Isolated item ${index + 1} with transparent background">${item.warnings.length ? `<div class="detected-warning">${esc(item.warnings.join(" "))}</div>` : ""}</div><div class="detected-fields"><div class="detected-title-row"><input data-field="name" aria-label="Item name" value="${esc(item.metadata.name)}" maxlength="100"></div><div class="form-grid two"><label>Category<select data-field="category">${optionList(categories, item.metadata.category)}</select></label><label>Outfit role<select data-field="layer">${optionList(layers, item.metadata.layer)}</select></label><label>Style<select data-field="style">${optionList(styles, item.metadata.style)}</select></label><label>Material<select data-field="material">${optionList(materials, item.metadata.material)}</select></label><label>Pattern<select data-field="pattern">${optionList(patterns, item.metadata.pattern)}</select></label><label>Fit<select data-field="fit">${optionList(fits, item.metadata.fit)}</select></label><label>Formality<select data-field="formality">${[1,2,3,4,5].map(n => `<option value="${n}" ${item.metadata.formality === n ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>Warmth<select data-field="warmth">${[1,2,3,4,5].map(n => `<option value="${n}" ${item.metadata.warmth === n ? "selected" : ""}>${n}</option>`).join("")}</select></label></div><div class="detected-meta"><div class="mini-palette">${paletteHTML(item.metadata.colors)}</div><span>${item.width} × ${item.height} transparent PNG</span></div>${item.warnings.length ? `<label class="review-ack"><input type="checkbox" data-ack ${item.acknowledged ? "checked" : ""}> I inspected this region and corrected or accepted it</label>` : ""}<div class="detected-actions"><button class="text-button reselect" type="button">Reselect one garment</button><button class="text-button discard" type="button">Discard item</button></div></div></article>`).join("");
+    $("#detected-grid").innerHTML = state.detected.map((item, index) => `<article class="detected-card ${item.warnings.length ? "warning" : ""}" data-index="${index}"><div class="detected-preview checkerboard"><span class="detected-number">ITEM ${index + 1} · ${Math.round(item.confidence * 100)}% suggestion · ${esc(item.sourceName || "Photo")}</span><img src="${item.image}" alt="Isolated item ${index + 1} with transparent background">${item.warnings.length ? `<div class="detected-warning">${esc(item.warnings.join(" "))}</div>` : ""}</div><div class="detected-fields"><div class="detected-title-row"><input data-field="name" aria-label="Item name" value="${esc(item.metadata.name)}" maxlength="100"></div><div class="form-grid two"><label>Category<select data-field="category">${optionList(categories, item.metadata.category, categoryLabels)}</select><small class="field-help">Use the item name for the exact type, e.g. “Black hoodie” or “Blue jeans”.</small></label><label>Outfit role<select data-field="layer">${optionList(layers, item.metadata.layer)}</select></label><label>Style<select data-field="style">${optionList(styles, item.metadata.style)}</select></label><label>Material<select data-field="material">${optionList(materials, item.metadata.material)}</select></label><label>Pattern<select data-field="pattern">${optionList(patterns, item.metadata.pattern)}</select></label><label>Fit<select data-field="fit">${optionList(fits, item.metadata.fit)}</select></label><label>Formality<select data-field="formality">${[1,2,3,4,5].map(n => `<option value="${n}" ${item.metadata.formality === n ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>Warmth<select data-field="warmth">${[1,2,3,4,5].map(n => `<option value="${n}" ${item.metadata.warmth === n ? "selected" : ""}>${n}</option>`).join("")}</select></label></div><div class="detected-meta"><div class="mini-palette">${paletteHTML(item.metadata.colors)}</div><span>${item.width} × ${item.height} transparent PNG</span></div>${item.warnings.length ? `<label class="review-ack"><input type="checkbox" data-ack ${item.acknowledged ? "checked" : ""}> I inspected this region and corrected or accepted it</label>` : ""}<div class="detected-actions"><button class="text-button reselect" type="button">Reselect one garment</button><button class="text-button discard" type="button">Discard item</button></div></div></article>`).join("");
     $$(".detected-card").forEach(card => {
       const index = Number(card.dataset.index);
       $$("[data-field]", card).forEach(input => input.addEventListener("change", () => {
@@ -443,7 +436,8 @@
       if (!item) return "";
       const fit = Math.min(layout.w / layout.width, layout.h / layout.height), w = layout.width * fit, h = layout.height * fit;
       const x = layout.x + (layout.w - w) / 2, y = layout.y + (layout.h - h) / 2;
-      return `<div class="outfit-piece" title="${esc(item.name)}" style="left:${x / 9}%;top:${y / 8.2}%;width:${w / 9}%;height:${h / 8.2}%;transform:rotate(${layout.angle}deg);z-index:${layout.role === "base" ? 2 : 3}"><img src="${item.image_url}" alt="${esc(item.name)}"></div>`;
+      const caption = layout.caption ? `<span class="outfit-piece-label">${esc(layout.caption)}</span>` : "";
+      return `<div class="outfit-piece" title="${esc(item.name)}" style="left:${x / 9}%;top:${y / 8.2}%;width:${w / 9}%;height:${h / 8.2}%;transform:rotate(${layout.angle}deg);z-index:2">${caption}<img src="${item.image_url}" alt="${esc(item.name)}"></div>`;
     }).join("");
     const factorNames = { style: "Style", silhouette: "Silhouette", layering: "Layers", material: "Texture", formality: "Formality", pattern: "Pattern" };
     const bars = outfit.factors ? Object.entries(factorNames).map(([key, label]) => `<div class="factor">${label}<div class="factor-track"><span style="width:${Math.round(outfit.factors[key] * 100)}%"></span></div></div>`).join("") : "";

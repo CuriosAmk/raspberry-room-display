@@ -428,7 +428,16 @@ The clock background is Alice Donovan Rouse’s CC0 “Mountain sunrise”, bund
 
 ## Wardrobe and outfit updates
 
-- Clothing categories include individual pieces such as T-shirts, shirts, polos, sweaters, hoodies, jeans, chinos, cargo trousers, joggers, skirts, dresses, blazers, jackets, sneakers, boots, loafers, and accessories. Existing category values remain valid.
+- Clothing uses nine broad categories (Tops, Knitwear, Trousers, Shorts, Skirts, Dresses, Outerwear, Shoes and Accessories). Put the specific garment type in the item name; older category values are automatically normalized.
 - Outfit recommendations can combine tops with trousers, jeans, shorts, or skirts, and can recommend dresses as complete outfits with suitable layers, shoes, and accessories. Each press returns one unseen combination until the available set has been explored.
 - The Add clothes screen accepts up to 16 photographs at once. Each photo is processed independently in the browser, so several single-garment photos can be reviewed and confirmed together. A single flat-lay containing multiple garments is still supported.
 - “I like this” and “Not for me” are toggleable. Selecting “I like this” adds the combination to Favorites; pressing it again clears the selection and removes that favorite. “Not for me” can also be selected or cleared.
+
+
+## Clothing categories and outfit layering
+
+The wardrobe now uses nine broad categories: Tops, Knitwear, Trousers, Shorts, Skirts, Dresses, Outerwear, Shoes and Accessories. Put the specific garment type in its name (for example, “Black hoodie”, “Grey pullover” or “Brown leather jacket”). Existing detailed category values are migrated automatically when the app starts; clothing images, fit, material, style, pattern and outfit roles are preserved.
+
+A normal top can be worn under one knitwear item, and outerwear can be added over it. The recommender never stacks two knitwear items. When a wardrobe contains no base top, one hoodie or pullover may serve as the main top, but a second knitwear item is not added. In the outfit flat-lay, base top, knitwear and outerwear are shown in separate labelled columns so the layering order is clear.
+
+Background cut-outs keep transparent pixels transparent during edge smoothing, and the segmentation mask is no longer morphologically closed. This prevents the image processor from painting the floor back into narrow open gaps such as the space between trouser legs.

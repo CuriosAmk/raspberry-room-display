@@ -20,13 +20,27 @@ from . import auth, db, outfits
 from .display import DisplayManager
 from .remote import RemoteServerManager
 
+# A deliberately compact category list. Specific garment identity belongs in
+# the item's name; outfit role, material, fit and style remain separate attributes.
 CATEGORIES = {
-    "top", "t-shirt", "shirt", "polo", "tank top", "sweater", "pullover", "hoodie", "cardigan",
-    "trousers", "jeans", "chinos", "cargo trousers", "joggers", "shorts", "skirt", "dress",
-    "outerwear", "jacket", "coat", "blazer", "overshirt", "vest",
-    "shoes", "sneakers", "boots", "loafers", "sandals",
-    "accessory", "watch", "belt", "cap", "beanie", "scarf", "bag", "sunglasses",
+    "top", "knitwear", "trousers", "shorts", "skirt", "dress",
+    "outerwear", "shoes", "accessory",
 }
+
+CATEGORY_ALIASES = {
+    "t-shirt": "top", "shirt": "top", "polo": "top", "tank top": "top",
+    "sweater": "knitwear", "pullover": "knitwear", "hoodie": "knitwear", "cardigan": "knitwear",
+    "jeans": "trousers", "chinos": "trousers", "cargo trousers": "trousers", "joggers": "trousers",
+    "jacket": "outerwear", "coat": "outerwear", "blazer": "outerwear", "overshirt": "outerwear", "vest": "outerwear",
+    "sneakers": "shoes", "boots": "shoes", "loafers": "shoes", "sandals": "shoes",
+    "watch": "accessory", "belt": "accessory", "cap": "accessory", "beanie": "accessory",
+    "scarf": "accessory", "bag": "accessory", "sunglasses": "accessory",
+}
+
+
+def normalize_category(value: str) -> str:
+    normalized = clean_text(value, "top", 30).lower()
+    return CATEGORY_ALIASES.get(normalized, normalized)
 STYLES = {"casual", "smart", "formal", "streetwear", "sporty", "outdoor", "minimalist", "heritage", "bohemian", "elegant", "preppy", "workwear", "athleisure", "vintage", "grunge", "quiet luxury", "business casual", "gorpcore", "skater", "y2k", "classic"}
 PATTERNS = {"solid", "subtle texture", "striped", "checked", "floral", "graphic", "colourblock", "patterned", "polka dot", "abstract", "camouflage", "animal print", "herringbone", "pinstripe", "paisley", "unknown"}
 MATERIALS = {"unknown", "cotton", "denim", "linen", "wool", "knit", "cashmere", "tweed", "leather", "suede", "silk", "satin", "technical", "nylon", "polyester", "fleece", "canvas", "corduroy", "flannel", "acrylic", "viscose", "rayon", "modal", "elastane", "synthetic"}
@@ -42,7 +56,7 @@ def clean_text(value, default="", maximum=100):
 
 def validate_metadata(raw: dict, category: str | None = None) -> dict:
     raw = raw if isinstance(raw, dict) else {}
-    category = clean_text(raw.get("category", category or "top"), "top", 30).lower()
+    category = normalize_category(raw.get("category", category or "top"))
     if category not in CATEGORIES:
         raise ValueError("Unknown clothing category")
     layer = clean_text(raw.get("layer", ""), "", 20).lower()
@@ -219,6 +233,8 @@ def create_app(test_config=None):
     @auth.require_access
     def list_items():
         category = clean_text(request.args.get("category"), "", 30)
+        if category:
+            category = normalize_category(category)
         query = clean_text(request.args.get("q"), "", 100).lower()
         sql = "SELECT * FROM items"
         clauses, params = [], []

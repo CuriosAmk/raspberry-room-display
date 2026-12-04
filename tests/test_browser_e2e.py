@@ -86,6 +86,8 @@ def test_complete_browser_workflow(tmp_path):
             page.screenshot(path=str(ARTIFACTS / "e2e-clock.png"))
             page.locator("#open-wardrobe").click(); page.wait_for_timeout(350)
             assert page.locator("#view-recommend").is_visible()
+            category_values = page.locator("#category-filter option").evaluate_all("es=>es.map(e=>e.value).filter(Boolean)")
+            assert category_values == ["top", "knitwear", "trousers", "shorts", "skirt", "dress", "outerwear", "shoes", "accessory"]
             page.locator(".nav-button[data-view=import]").click(); page.wait_for_timeout(250)
             page.locator("#photo-input").set_input_files(str(FIXTURE))
             page.locator("#import-review").wait_for(state="visible", timeout=120000)

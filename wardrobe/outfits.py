@@ -37,19 +37,17 @@ OCCASION_FORMALITY = {
     "sport": 1.0,
 }
 
-# Clothing category -> default outfit role. Specific item types remain selectable,
-# while the role model keeps outfit construction consistent.
+# Compact clothing category -> default outfit role.
 CATEGORY_LAYERS = {
-    "top": "base", "t-shirt": "base", "shirt": "base", "polo": "base", "tank top": "base",
-    "sweater": "mid", "pullover": "mid", "hoodie": "mid", "cardigan": "mid",
-    "trousers": "bottom", "jeans": "bottom", "chinos": "bottom", "cargo trousers": "bottom",
-    "joggers": "bottom", "shorts": "bottom", "skirt": "bottom",
+    "top": "base",
+    "knitwear": "mid",
+    "trousers": "bottom",
+    "shorts": "bottom",
+    "skirt": "bottom",
     "dress": "dress",
-    "jacket": "outer", "coat": "outer", "outerwear": "outer", "blazer": "outer",
-    "overshirt": "outer", "vest": "outer",
-    "shoes": "shoes", "sneakers": "shoes", "boots": "shoes", "loafers": "shoes", "sandals": "shoes",
-    "accessory": "accessory", "watch": "accessory", "belt": "accessory", "cap": "accessory",
-    "beanie": "accessory", "scarf": "accessory", "bag": "accessory", "sunglasses": "accessory",
+    "outerwear": "outer",
+    "shoes": "shoes",
+    "accessory": "accessory",
 }
 
 STYLE_AFFINITY = {
@@ -376,31 +374,68 @@ def _role(item: dict) -> str:
 
 
 def layout_outfit(items: list[dict]) -> list[dict]:
-    """Return non-overlapping flat-lay boxes in a 900 x 820 design space."""
-    boxes = {
-        "outer": (35, 65, 350, 355, -4),
-        "mid": (400, 55, 310, 310, 3),
-        "base": (280, 45, 350, 325, 0),
-        "bottom": (280, 365, 350, 340, 1),
-        "dress": (300, 65, 330, 600, 0),
-        "shoes": (325, 680, 250, 125, 0),
-        "accessory": (675, 390, 175, 180, 5),
-    }
-    if any(_role(i) in {"outer", "mid"} for i in items):
-        boxes["base"] = (540, 60, 300, 300, 4)
-        boxes["bottom"] = (350, 375, 330, 315, 1)
-    if any(_role(i) == "dress" for i in items):
-        boxes["dress"] = (360, 55, 300, 610, 0)
+    """Place each piece in a clearly labelled, non-overlapping flat-lay slot.
+
+    Inner, knitwear and outer layers are shown side by side in wearing order.
+    This avoids the misleading pile-up created by transparent PNGs overlapping.
+    """
+    roles = {item["id"]: _role(item) for item in items}
+    base_items = [item for item in items if roles[item["id"]] == "base"]
+    mid_items = [item for item in items if roles[item["id"]] == "mid"]
+    outer_items = [item for item in items if roles[item["id"]] == "outer"]
+    dress_items = [item for item in items if roles[item["id"]] == "dress"]
+
+    # A knitwear-only wardrobe can use one hoodie/pullover as its main top.
+    # Display it in the main-top position, not as a second overlapping layer.
+    main_mid_id = None
+    if not base_items and mid_items and not dress_items:
+        main_mid_id = mid_items[0]["id"]
+        mid_items = mid_items[1:]
+
+    display_role = dict(roles)
+    if main_mid_id:
+        display_role[main_mid_id] = "base"
+
+    boxes: dict[str, tuple[int, int, int, int, int]] = {}
+    captions: dict[str, str] = {}
+    has_mid = bool(mid_items)
+    has_outer = bool(outer_items)
+
+    # Use separated columns whenever more than one upper-body layer is present.
+    if has_mid and has_outer:
+        boxes.update({
+            "outer": (18, 68, 255, 290, -2),
+            "mid": (322, 68, 255, 290, 0),
+            "base": (627, 68, 255, 290, 2),
+        })
+    elif has_mid:
+        boxes.update({"mid": (515, 68, 300, 290, 2), "base": (85, 68, 300, 290, -2)})
+    elif has_outer:
+        boxes.update({"outer": (515, 68, 300, 290, 2), "base": (85, 68, 300, 290, -2)})
+    else:
+        boxes["base"] = (290, 68, 320, 290, 0)
+
+    boxes.update({
+        "bottom": (292, 378, 316, 290, 0),
+        "dress": (292, 55, 316, 610, 0),
+        "shoes": (330, 685, 240, 110, 0),
+        "accessory": (710, 405, 150, 145, 4),
+    })
+    captions.update({"base": "BASE TOP", "mid": "KNITWEAR", "outer": "OUTERWEAR"})
+
     accessory_index = 0
     result = []
     for item in items:
-        role = _role(item)
+        role = display_role[item["id"]]
         x, y, w, h, angle = boxes.get(role, boxes["accessory"])
         if role == "accessory":
-            y += accessory_index * 150
+            y += accessory_index * 145
             accessory_index += 1
-        result.append({"item_id": item["id"], "role": role, "x": x, "y": y,
-                       "w": w, "h": h, "angle": angle, "width": item["width"], "height": item["height"]})
+        result.append({
+            "item_id": item["id"], "role": role, "caption": captions.get(role),
+            "x": x, "y": y, "w": w, "h": h, "angle": angle,
+            "width": item["width"], "height": item["height"],
+        })
     return result
 
 
@@ -425,12 +460,16 @@ def recommend(db: sqlite3.Connection, occasion="casual", temperature=None,
         roles.setdefault(_role(item), []).append(item)
 
     base_tops = roles.get("base") or roles.get("mid", [])
+    # If knitwear is the only available top, it is the outfit's main top.
+    # Do not add a second hoodie/pullover on top of it. With a normal shirt or
+    # T-shirt available, one knitwear piece may be layered over that base.
+    knitwear_can_layer = bool(roles.get("base"))
     bottoms = roles.get("bottom", [])
     dresses = roles.get("dress", [])
     if not ((base_tops and bottoms) or dresses):
         return {
             "outfits": [],
-            "message": "Add a top and a bottom (trousers, jeans, chinos, shorts or a skirt), or add a dress.",
+            "message": "Add a top and a bottom (trousers, shorts or a skirt), or add a dress.",
         }
 
     reference = None
@@ -463,7 +502,7 @@ def recommend(db: sqlite3.Connection, occasion="casual", temperature=None,
     base_candidates.sort(key=lambda pair: pair[0], reverse=True)
     base_candidates = [candidate for _, candidate in base_candidates[:170]]
 
-    mids = roles.get("mid", [])[:7]
+    mids = roles.get("mid", [])[:7] if knitwear_can_layer else []
     outers = roles.get("outer", [])[:7]
     shoes = roles.get("shoes", [])[:12]
     accessories = roles.get("accessory", [])[:16]
@@ -482,6 +521,10 @@ def recommend(db: sqlite3.Connection, occasion="casual", temperature=None,
                 candidate = base + layers + shoe
                 ids = tuple(sorted(item["id"] for item in candidate))
                 if len(ids) != len(set(ids)):
+                    continue
+                # Category-level guard remains in place even when a user has
+                # manually changed outfit roles: no hoodie + pullover stacks.
+                if sum(item.get("category") == "knitwear" for item in candidate) > 1:
                     continue
                 result = score_outfit(candidate, occasion, temperature, reference, feedback, now)
                 candidates.append((result["score"], ids, candidate))

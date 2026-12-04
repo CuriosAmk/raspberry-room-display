@@ -116,6 +116,19 @@ def close_db(_error=None) -> None:
 def init_db() -> None:
     db = get_db()
     db.executescript(SCHEMA)
+    # Keep every existing garment and image, but move old detailed category
+    # values into the smaller category vocabulary used by the current UI.
+    legacy_categories = {
+        "t-shirt": "top", "shirt": "top", "polo": "top", "tank top": "top",
+        "sweater": "knitwear", "pullover": "knitwear", "hoodie": "knitwear", "cardigan": "knitwear",
+        "jeans": "trousers", "chinos": "trousers", "cargo trousers": "trousers", "joggers": "trousers",
+        "jacket": "outerwear", "coat": "outerwear", "blazer": "outerwear", "overshirt": "outerwear", "vest": "outerwear",
+        "sneakers": "shoes", "boots": "shoes", "loafers": "shoes", "sandals": "shoes",
+        "watch": "accessory", "belt": "accessory", "cap": "accessory", "beanie": "accessory",
+        "scarf": "accessory", "bag": "accessory", "sunglasses": "accessory",
+    }
+    for previous, current in legacy_categories.items():
+        db.execute("UPDATE items SET category=? WHERE category=?", (current, previous))
     for key, value in DEFAULT_SETTINGS.items():
         db.execute(
             "INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)",

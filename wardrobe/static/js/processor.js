@@ -167,14 +167,21 @@
   }
 
   function smoothAlpha(alpha, w, h) {
+    // Only soften existing foreground edge pixels. Never turn a transparent
+    // pixel opaque: that used to fill narrow holes and the background gap
+    // between trouser legs after segmentation.
     const copy = new Uint8ClampedArray(alpha);
     for (let y = 1; y < h - 1; y++) {
       for (let x = 1; x < w - 1; x++) {
         const p = y * w + x;
-        if (copy[p] === 255) continue; // keep fabric interiors opaque
-        let sum = 0;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) sum += copy[p + dy * w + dx];
-        alpha[p] = sum >= 1275 ? 255 : sum > 320 ? Math.round(sum / 9) : 0;
+        if (copy[p] === 0) continue;
+        let foreground = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (copy[p + dy * w + dx] > 0) foreground++;
+          }
+        }
+        if (foreground < 9) alpha[p] = Math.max(190, Math.round(255 * foreground / 9));
       }
     }
   }
@@ -233,7 +240,7 @@
       const hoodCue = widths[0] > 0 && widths[0] < .58 && widths[1] < .58 && widths[2] > widths[1] * 1.5;
       if (frontOpening > .32 || long) return { name: "Jacket", category: "outerwear", layer: "outer", confidence: frontOpening > .32 ? .7 : .54,
         fit: extent > .7 ? "relaxed" : "regular", cut: "longline" };
-      if (hoodCue) return { name: "Hoodie", category: "top", layer: "mid", confidence: .73,
+      if (hoodCue) return { name: "Hoodie", category: "knitwear", layer: "mid", confidence: .73,
         fit: extent > .7 ? "relaxed" : "regular", cut: "standard" };
       return { name: "Top", category: "top", layer: "base", confidence: .72,
         fit: extent > .7 ? "relaxed" : "regular", cut: "standard" };
@@ -311,8 +318,8 @@
       for (let p = 0, pixel = 0; p < data.length; p += 4, pixel++) {
         mask[pixel] = colourDistance(data[p], data[p + 1], data[p + 2], model.centers) > model.threshold ? 1 : 0;
       }
-      mask = morphology(mask, w, h, "dilate", 1);
-      mask = morphology(mask, w, h, "erode", 1);
+      // Keep genuine background gaps open. Closing morphology would bridge
+      // narrow spaces inside trousers and layered garments.
       const found = components(mask, w, h);
       const region = found.components.filter(c => c.count > w * h * .025).sort((a, b) => b.count - a.count)[0];
       if (!region) throw new Error("No clear foreground");
@@ -390,7 +397,7 @@
     if (connectedOutfit) warnings.push("Possible connected outfit: upper-body and two-leg features share one region. Reselect each garment separately.");
     else if (large) warnings.push("This is a large connected region. Check that overlapping garments have not merged; reselect one if needed.");
     if (suggestion.confidence < .55) warnings.push("Category is uncertain. Please choose it manually before uploading.");
-    const warmth = { top: 2, trousers: 3, skirt: 2, shorts: 1, dress: 2, outerwear: 4, shoes: 2, accessory: 1 }[suggestion.category];
+    const warmth = { top: 2, knitwear: 4, trousers: 3, skirt: 2, shorts: 1, dress: 2, outerwear: 4, shoes: 2, accessory: 1 }[suggestion.category];
     return {
       id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       image: output.toDataURL("image/png"), width: cw, height: ch,
@@ -420,10 +427,9 @@
     }
     progress(.28, "Finding separate clothing regions…");
     await yieldUI();
-    mask = morphology(mask, w, h, "dilate", 2);
-    mask = morphology(mask, w, h, "erode", 2);
-    mask = morphology(mask, w, h, "erode", 1);
-    mask = morphology(mask, w, h, "dilate", 1);
+    // Deliberately do not close or dilate this mask: those operations bridge
+    // narrow background gaps (notably between the legs of a pair of jeans).
+    // Tiny noise is discarded by the connected-component size threshold below.
     const found = components(mask, w, h);
     const minimum = Math.max(80, w * h * MIN_COMPONENT_RATIO);
     let regions = found.components.filter(c => c.count >= minimum && c.maxX - c.minX >= 15 && c.maxY - c.minY >= 15);
@@ -484,5 +490,5 @@
       note: `Local estimate: ${analysis.contrast} contrast, ${analysis.pattern.toLowerCase()} texture, ${geometryNote}. Palette ${analysis.palette.join(", ")}. Edit these cues to match your intent.` };
   }
 
-  window.WardrobeProcessor = { processPhoto, reselectRegion, analyseReference, _test: { backgroundModel, components, morphology, colourDistance, canvasFromSource } };
+  window.WardrobeProcessor = { processPhoto, reselectRegion, analyseReference, _test: { backgroundModel, components, morphology, colourDistance, canvasFromSource, smoothAlpha, rowProfile } };
 })();

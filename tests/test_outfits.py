@@ -176,18 +176,20 @@ def test_skirts_and_dresses_are_supported_as_complete_outfit_bases(client, csrf,
     assert not any(item["id"] == skirt["id"] for item in dress_outfit["items"])
 
 
-def test_extended_wardrobe_vocabulary_is_accepted(client, csrf):
+def test_compact_categories_normalise_specific_garment_aliases(client, csrf):
     pieces = [
-        ("Corduroy overshirt", "overshirt", "outer"),
-        ("Cargo trousers", "cargo trousers", "bottom"),
-        ("Running sneakers", "sneakers", "shoes"),
-        ("Knit cardigan", "cardigan", "mid"),
-        ("Canvas bag", "bag", "accessory"),
+        ("Corduroy overshirt", "overshirt", "outer", "outerwear"),
+        ("Cargo trousers", "cargo trousers", "bottom", "trousers"),
+        ("Running sneakers", "sneakers", "shoes", "shoes"),
+        ("Knit cardigan", "cardigan", "mid", "knitwear"),
+        ("Canvas bag", "bag", "accessory", "accessory"),
+        ("Black hoodie", "hoodie", "mid", "knitwear"),
+        ("Grey pullover", "pullover", "mid", "knitwear"),
     ]
-    for name, category, layer in pieces:
-        saved = add_item(client, csrf, name, category, layer=layer,
+    for name, input_category, layer, expected_category in pieces:
+        saved = add_item(client, csrf, name, input_category, layer=layer,
                          style="quiet luxury", material="corduroy", pattern="herringbone")
-        assert saved["category"] == category
+        assert saved["category"] == expected_category
         assert saved["layer"] == layer
         assert saved["style"] == "quiet luxury"
         assert saved["material"] == "corduroy"
@@ -256,4 +258,42 @@ def test_multiple_clothing_pieces_can_be_confirmed_in_one_batch(client, csrf):
     items = client.get("/api/items").get_json()["items"]
     assert {item["name"] for item in items} == {"Everyday tee", "Straight jeans", "Leather loafers"}
     assert client.get("/api/items?category=jeans").get_json()["count"] == 1
-    assert client.get("/api/items?category=loafers").get_json()["count"] == 1
+    assert client.get("/api/items?category=shoes").get_json()["count"] == 1
+
+
+def test_shirt_can_layer_under_one_hoodie_and_one_jacket_without_overlap(client, csrf, app):
+    shirt = add_item(client, csrf, "White shirt", "top", layer="base")
+    hoodie = add_item(client, csrf, "Grey hoodie", "knitwear", layer="mid")
+    pullover = add_item(client, csrf, "Navy pullover", "knitwear", layer="mid")
+    jacket = add_item(client, csrf, "Black jacket", "outerwear", layer="outer")
+    trousers = add_item(client, csrf, "Dark jeans", "trousers", layer="bottom")
+
+    with app.app_context():
+        from wardrobe.db import get_db
+        result = outfits.recommend(get_db(), "casual", 12, limit=100, now=datetime(2026, 12, 4))
+
+    combinations = [set(outfit["item_ids"]) for outfit in result["outfits"]]
+    assert any({shirt["id"], hoodie["id"], jacket["id"], trousers["id"]}.issubset(ids) for ids in combinations)
+    for outfit in result["outfits"]:
+        mid_count = sum(entry["role"] == "mid" for entry in outfit["layout"])
+        assert mid_count <= 1
+        # All layer columns have separate x positions and explicit labels.
+        layer_entries = [entry for entry in outfit["layout"] if entry["role"] in {"base", "mid", "outer"}]
+        if len(layer_entries) > 1:
+            assert len({entry["x"] for entry in layer_entries}) == len(layer_entries)
+            assert all(entry["caption"] for entry in layer_entries)
+
+
+def test_knitwear_only_wardrobe_does_not_stack_two_hoodies(client, csrf, app):
+    hoodie = add_item(client, csrf, "Only hoodie", "hoodie", layer="mid")
+    pullover = add_item(client, csrf, "Only pullover", "pullover", layer="mid")
+    add_item(client, csrf, "Jeans", "jeans", layer="bottom")
+
+    with app.app_context():
+        from wardrobe.db import get_db
+        result = outfits.recommend(get_db(), "casual", 12, limit=100, now=datetime(2026, 12, 4))
+
+    assert result["outfits"]
+    for outfit in result["outfits"]:
+        assert not ({hoodie["id"], pullover["id"]}.issubset(set(outfit["item_ids"])))
+        assert sum(entry["role"] == "mid" for entry in outfit["layout"]) <= 1
