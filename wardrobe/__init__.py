@@ -20,12 +20,12 @@ from . import auth, db, outfits
 from .display import DisplayManager
 from .remote import RemoteServerManager
 
-CATEGORIES = {"top", "trousers", "skirt", "shorts", "dress", "outerwear", "shoes", "accessory"}
-STYLES = {"casual", "smart", "formal", "streetwear", "sporty", "outdoor", "minimalist", "heritage", "bohemian", "elegant"}
-PATTERNS = {"solid", "subtle texture", "striped", "checked", "floral", "graphic", "colourblock", "patterned", "unknown"}
-MATERIALS = {"unknown", "cotton", "denim", "linen", "wool", "knit", "cashmere", "tweed", "leather", "suede", "silk", "satin", "technical", "nylon", "polyester", "fleece", "canvas"}
+CATEGORIES = set(outfits.CATEGORY_LAYERS)
+STYLES = {"casual", "smart", "formal", "streetwear", "sporty", "outdoor", "minimalist", "heritage", "classic", "workwear"}
+PATTERNS = {"solid", "subtle texture", "striped", "checked", "graphic", "colourblock", "patterned", "unknown"}
+MATERIALS = {"unknown", "cotton", "denim", "linen", "wool", "knit", "cashmere", "tweed", "leather", "suede", "flannel", "corduroy", "technical", "nylon", "polyester", "fleece", "canvas"}
 FITS = {"slim", "regular", "relaxed", "oversized"}
-LAYERS = {"base", "mid", "outer", "bottom", "dress", "shoes", "accessory"}
+LAYERS = {"base", "mid", "outer", "bottom", "shoes", "accessory"}
 SEASONS = {"spring", "summer", "autumn", "winter"}
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -41,8 +41,7 @@ def validate_metadata(raw: dict, category: str | None = None) -> dict:
         raise ValueError("Unknown clothing category")
     layer = clean_text(raw.get("layer", ""), "", 20).lower()
     if not layer:
-        layer = {"trousers": "bottom", "skirt": "bottom", "shorts": "bottom", "dress": "dress",
-                 "shoes": "shoes", "accessory": "accessory", "outerwear": "outer"}.get(category, "base")
+        layer = outfits.CATEGORY_LAYERS.get(category, "base")
     if layer not in LAYERS:
         raise ValueError("Unknown layer role")
     style = clean_text(raw.get("style", "casual"), "casual", 30).lower()

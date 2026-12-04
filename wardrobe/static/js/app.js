@@ -5,14 +5,18 @@
   const state = { local: true, csrf: "", setupRequired: false, settings: {}, items: [], references: [],
     detected: [], sourceCanvas: null, sourceFile: null, reference: null, currentView: "recommend", controlsTimer: null,
     region: null, displayBlankTimer: null, nightDirty: false, clockBackgroundSaving: false };
-  const categories = ["top", "trousers", "skirt", "shorts", "dress", "outerwear", "shoes", "accessory"];
-  const styles = ["casual", "smart", "formal", "streetwear", "sporty", "outdoor", "minimalist", "heritage", "bohemian", "elegant"];
-  const patterns = ["solid", "subtle texture", "striped", "checked", "floral", "graphic", "colourblock", "patterned", "unknown"];
-  const materials = ["unknown", "cotton", "denim", "linen", "wool", "knit", "cashmere", "tweed", "leather", "suede", "silk", "satin", "technical", "nylon", "polyester", "fleece", "canvas"];
+  const categoryLayers = { top: "base", "t-shirt": "base", shirt: "base", polo: "base", sweater: "mid", pullover: "mid", hoodie: "mid",
+    trousers: "bottom", jeans: "bottom", chinos: "bottom", shorts: "bottom", jacket: "outer", coat: "outer", outerwear: "outer",
+    shoes: "shoes", sneakers: "shoes", boots: "shoes", accessory: "accessory", watch: "accessory", belt: "accessory", cap: "accessory",
+    beanie: "accessory", scarf: "accessory" };
+  const categories = Object.keys(categoryLayers);
+  const styles = ["casual", "smart", "formal", "streetwear", "sporty", "outdoor", "minimalist", "heritage", "classic", "workwear"];
+  const patterns = ["solid", "subtle texture", "striped", "checked", "graphic", "colourblock", "patterned", "unknown"];
+  const materials = ["unknown", "cotton", "denim", "linen", "wool", "knit", "cashmere", "tweed", "leather", "suede", "flannel", "corduroy", "technical", "nylon", "polyester", "fleece", "canvas"];
   const fits = ["slim", "regular", "relaxed", "oversized"];
-  const layers = ["base", "mid", "outer", "bottom", "dress", "shoes", "accessory"];
+  const layers = ["base", "mid", "outer", "bottom", "shoes", "accessory"];
   const seasonList = ["spring", "summer", "autumn", "winter"];
-  const labels = { base: "Base top", mid: "Mid layer", outer: "Outer layer", bottom: "Bottom", dress: "Dress", shoes: "Shoes", accessory: "Accessory" };
+  const labels = { base: "Base top", mid: "Mid layer", outer: "Outer layer", bottom: "Bottom", shoes: "Shoes", accessory: "Accessory", "t-shirt": "T-shirt" };
   let toastTimer;
 
   const esc = value => String(value ?? "").replace(/[&<>'"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[c]));
@@ -105,7 +109,7 @@
     $("#wardrobe-count").textContent = `${state.items.length} ${state.items.length === 1 ? "piece" : "pieces"}${$("#wardrobe-search").value || $("#category-filter").value ? " matching this view" : " in your collection"}`;
     const grid = $("#wardrobe-grid");
     if (!state.items.length) {
-      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">${icon("shirt")}</div><h2>${$("#wardrobe-search").value ? "No matching pieces" : "Your wardrobe is ready for its first piece"}</h2><p>${$("#wardrobe-search").value ? "Try another category or search term." : "Photograph several garments together, review the cut-outs on your PC, then confirm the upload."}</p><button class="primary-button" data-go="import">${icon("plus")}Add clothing</button></div>`;
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">${icon("shirt")}</div><h2>${$("#wardrobe-search").value ? "No matching pieces" : "Your wardrobe is ready for its first piece"}</h2><p>${$("#wardrobe-search").value ? "Try another category or search term." : "Photograph one garment at a time, review the cut-out on your PC, then confirm the upload."}</p><button class="primary-button" data-go="import">${icon("plus")}Add clothing</button></div>`;
       bindGoButtons(grid); return;
     }
     grid.innerHTML = state.items.map(item => `<button class="clothing-card" data-item-id="${item.id}" aria-label="Edit ${esc(item.name)}"><div class="clothing-image checkerboard"><img src="${item.image_url}" alt="${esc(item.name)}" loading="lazy"></div><div class="clothing-card-info"><h3>${esc(item.name)}</h3><p>${esc(item.style)} · ${esc(item.category)} · ${esc(item.fit)} fit</p><div class="mini-palette">${paletteHTML(item.colors)}</div></div></button>`).join("");
@@ -191,14 +195,14 @@
   function renderDetected() {
     const count = state.detected.length, warnings = state.detected.filter(i => i.warnings.length).length;
     $("#detection-summary").textContent = `${count} ${count === 1 ? "item" : "items"} ready for review`;
-    $("#detection-message").textContent = warnings ? `${warnings} ${warnings === 1 ? "item needs" : "items need"} a careful check. Nothing has been sent to the Pi.` : "Inspect the cut-outs against your original. Add anything missed and correct suggestions; nothing has been sent to the Pi.";
+    $("#detection-message").textContent = warnings ? `${warnings} ${warnings === 1 ? "item needs" : "items need"} a careful check. Nothing has been sent to the Pi.` : "Inspect the cut-out against your original and correct the suggestions; nothing has been sent to the Pi.";
     $("#detected-grid").innerHTML = state.detected.map((item, index) => `<article class="detected-card ${item.warnings.length ? "warning" : ""}" data-index="${index}"><div class="detected-preview checkerboard"><span class="detected-number">ITEM ${index + 1} · ${Math.round(item.confidence * 100)}% category suggestion</span><img src="${item.image}" alt="Isolated item ${index + 1} with transparent background">${item.warnings.length ? `<div class="detected-warning">${esc(item.warnings.join(" "))}</div>` : ""}</div><div class="detected-fields"><div class="detected-title-row"><input data-field="name" aria-label="Item name" value="${esc(item.metadata.name)}" maxlength="100"></div><div class="form-grid two"><label>Category<select data-field="category">${optionList(categories, item.metadata.category)}</select></label><label>Outfit role<select data-field="layer">${optionList(layers, item.metadata.layer)}</select></label><label>Style<select data-field="style">${optionList(styles, item.metadata.style)}</select></label><label>Material<select data-field="material">${optionList(materials, item.metadata.material)}</select></label><label>Pattern<select data-field="pattern">${optionList(patterns, item.metadata.pattern)}</select></label><label>Fit<select data-field="fit">${optionList(fits, item.metadata.fit)}</select></label><label>Formality<select data-field="formality">${[1,2,3,4,5].map(n => `<option value="${n}" ${item.metadata.formality === n ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>Warmth<select data-field="warmth">${[1,2,3,4,5].map(n => `<option value="${n}" ${item.metadata.warmth === n ? "selected" : ""}>${n}</option>`).join("")}</select></label></div><div class="detected-meta"><div class="mini-palette">${paletteHTML(item.metadata.colors)}</div><span>${item.width} × ${item.height} transparent PNG</span></div>${item.warnings.length ? `<label class="review-ack"><input type="checkbox" data-ack ${item.acknowledged ? "checked" : ""}> I inspected this region and corrected or accepted it</label>` : ""}<div class="detected-actions"><button class="text-button reselect" type="button">Reselect one garment</button><button class="text-button discard" type="button">Discard item</button></div></div></article>`).join("");
     $$(".detected-card").forEach(card => {
       const index = Number(card.dataset.index);
       $$("[data-field]", card).forEach(input => input.addEventListener("change", () => {
         const field = input.dataset.field; state.detected[index].metadata[field] = ["formality", "warmth"].includes(field) ? Number(input.value) : input.value;
         if (field === "category") {
-          const role = { trousers: "bottom", skirt: "bottom", shorts: "bottom", dress: "dress", shoes: "shoes", accessory: "accessory", outerwear: "outer" }[input.value];
+          const role = categoryLayers[input.value];
           if (role) { state.detected[index].metadata.layer = role; $("[data-field=layer]", card).value = role; }
         }
       }));
@@ -458,7 +462,7 @@
     $("#retry-detection").addEventListener("click", () => processSelectedPhoto());
     $("#cancel-import").addEventListener("click", cancelImport); $("#cancel-import-bottom").addEventListener("click", cancelImport);
     $("#confirm-upload").addEventListener("click", confirmImport); $("#confirm-upload-bottom").addEventListener("click", confirmImport);
-    $("#add-region").addEventListener("click", () => openRegionSelector(null)); $("#cancel-region").addEventListener("click", () => { state.region = null; $("#region-modal").hidden = true; });
+    $("#cancel-region").addEventListener("click", () => { state.region = null; $("#region-modal").hidden = true; });
     const canvas = $("#region-canvas");
     canvas.addEventListener("pointerdown", event => { if (!state.region) return; canvas.setPointerCapture(event.pointerId); state.region.start = regionPoint(event); state.region.current = state.region.start; state.region.drawing = true; drawRegion(); });
     canvas.addEventListener("pointermove", event => { if (state.region?.drawing) { state.region.current = regionPoint(event); drawRegion(); } });

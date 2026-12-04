@@ -37,6 +37,19 @@ OCCASION_FORMALITY = {
     "sport": 1.0,
 }
 
+# Menswear-only wardrobe vocabulary: category -> default outfit role.
+CATEGORY_LAYERS = {
+    "top": "base", "t-shirt": "base", "shirt": "base", "polo": "base",
+    "sweater": "mid", "pullover": "mid", "hoodie": "mid",
+    "trousers": "bottom", "jeans": "bottom", "chinos": "bottom", "shorts": "bottom",
+    "jacket": "outer", "coat": "outer", "outerwear": "outer",
+    "shoes": "shoes", "sneakers": "shoes", "boots": "shoes",
+    "accessory": "accessory", "watch": "accessory", "belt": "accessory",
+    "cap": "accessory", "beanie": "accessory", "scarf": "accessory",
+}
+# Items saved before the menswear update may still carry these; they are never recommended.
+LEGACY_EXCLUDED = {"dress", "skirt"}
+
 STYLE_AFFINITY = {
     frozenset(("casual", "minimalist")): 0.95,
     frozenset(("casual", "streetwear")): 0.85,
@@ -44,26 +57,28 @@ STYLE_AFFINITY = {
     frozenset(("casual", "heritage")): 0.85,
     frozenset(("casual", "outdoor")): 0.8,
     frozenset(("smart", "minimalist")): 1.0,
-    frozenset(("smart", "elegant")): 0.95,
+    frozenset(("smart", "classic")): 0.95,
+    frozenset(("smart", "workwear")): 0.7,
+    frozenset(("casual", "workwear")): 0.9,
+    frozenset(("heritage", "workwear")): 0.95,
+    frozenset(("outdoor", "workwear")): 0.85,
+    frozenset(("streetwear", "workwear")): 0.7,
+    frozenset(("casual", "classic")): 0.8,
+    frozenset(("heritage", "classic")): 0.9,
     frozenset(("smart", "formal")): 0.85,
     frozenset(("smart", "heritage")): 0.85,
-    frozenset(("formal", "elegant")): 1.0,
+    frozenset(("formal", "classic")): 1.0,
     frozenset(("formal", "minimalist")): 0.85,
     frozenset(("streetwear", "sporty")): 0.9,
     frozenset(("streetwear", "outdoor")): 0.65,
     frozenset(("sporty", "outdoor")): 0.85,
     frozenset(("heritage", "outdoor")): 0.9,
-    frozenset(("bohemian", "heritage")): 0.75,
-    frozenset(("bohemian", "elegant")): 0.7,
-    frozenset(("minimalist", "elegant")): 0.95,
+    frozenset(("minimalist", "classic")): 0.95,
 }
 NEUTRALS = {"black", "white", "grey", "ivory", "navy", "beige", "brown", "charcoal", "cream"}
 MATERIAL_COMPATIBILITY = {
-    frozenset(("silk", "fleece")): 0.2,
-    frozenset(("silk", "technical")): 0.3,
     frozenset(("leather", "technical")): 0.35,
     frozenset(("wool", "technical")): 0.4,
-    frozenset(("denim", "silk")): 0.55,
     frozenset(("linen", "fleece")): 0.45,
 }
 
@@ -141,7 +156,7 @@ def formality_pair(a: dict, b: dict) -> float:
 
 def silhouette_pair(a: dict, b: dict) -> float:
     roles = {a.get("layer"), b.get("layer")}
-    if not ("bottom" in roles and ("base" in roles or "dress" in roles or "mid" in roles)):
+    if not ("bottom" in roles and ("base" in roles or "mid" in roles)):
         return 0.78  # neutral where proportion rules do not apply
     top = b if a.get("layer") == "bottom" else a
     bottom = a if a.get("layer") == "bottom" else b
@@ -172,10 +187,9 @@ def material_pair(a: dict, b: dict) -> float:
     if special is not None:
         return special
     texture_groups = [
-        {"cotton", "denim", "canvas", "linen"},
+        {"cotton", "denim", "canvas", "linen", "flannel", "corduroy"},
         {"wool", "knit", "cashmere", "tweed"},
         {"leather", "suede"},
-        {"silk", "satin"},
         {"technical", "nylon", "polyester", "fleece"},
     ]
     if any(ma in group and mb in group for group in texture_groups):
@@ -332,17 +346,10 @@ def explain_outfit(items: list[dict], factors: dict, occasion: str, temperature)
 
 
 def _role(item: dict) -> str:
-    if item.get("category") == "dress" or item.get("layer") == "dress":
-        return "dress"
-    if item.get("category") in {"trousers", "skirt", "shorts"} or item.get("layer") == "bottom":
-        return "bottom"
-    if item.get("category") == "shoes" or item.get("layer") == "shoes":
-        return "shoes"
-    if item.get("category") == "accessory" or item.get("layer") == "accessory":
-        return "accessory"
-    if item.get("layer") in {"mid", "outer"}:
-        return item["layer"]
-    return "base"
+    layer = item.get("layer")
+    if layer in {"base", "mid", "outer", "bottom", "shoes", "accessory"}:
+        return layer
+    return CATEGORY_LAYERS.get(item.get("category"), "base")
 
 
 def layout_outfit(items: list[dict]) -> list[dict]:
@@ -351,7 +358,6 @@ def layout_outfit(items: list[dict]) -> list[dict]:
         "outer": (35, 65, 350, 355, -4),
         "mid": (400, 55, 310, 310, 3),
         "base": (280, 45, 350, 325, 0),
-        "dress": (250, 35, 400, 510, 0),
         "bottom": (280, 365, 350, 340, 1),
         "shoes": (325, 680, 250, 125, 0),
         "accessory": (675, 390, 175, 180, 5),
@@ -377,15 +383,16 @@ def recommend(db: sqlite3.Connection, occasion="casual", temperature=None,
     from .db import row_item, row_reference
 
     rows = db.execute("SELECT * FROM items ORDER BY created_at DESC").fetchall()
-    items = [row_item(row) for row in rows]
+    items = [row_item(row) for row in rows
+             if row["category"] not in LEGACY_EXCLUDED and row["layer"] != "dress"]
     if not items:
         return {"outfits": [], "message": "Add some confirmed clothing first."}
     roles = {}
     for item in items:
         roles.setdefault(_role(item), []).append(item)
     base_tops = roles.get("base") or roles.get("mid", [])
-    if not roles.get("dress") and not (base_tops and roles.get("bottom")):
-        return {"outfits": [], "message": "An outfit needs a dress, or at least one top and one pair of trousers/skirt."}
+    if not (base_tops and roles.get("bottom")):
+        return {"outfits": [], "message": "An outfit needs at least one top and one pair of trousers, jeans, chinos or shorts."}
 
     reference = None
     if reference_id:
@@ -399,9 +406,8 @@ def recommend(db: sqlite3.Connection, occasion="casual", temperature=None,
     # Keep pathological large wardrobes bounded while preserving recently edited variety.
     for role in roles:
         roles[role] = roles[role][:24]
-    bases = [[item] for item in roles.get("dress", [])]
-    bases += [[top, bottom] for top in base_tops[:18]
-              for bottom in roles.get("bottom", [])[:18]]
+    bases = [[top, bottom] for top in base_tops[:18]
+             for bottom in roles.get("bottom", [])[:18]]
     scored_bases = []
     for base in bases:
         result = score_outfit(base, occasion, temperature, reference, feedback, now)
